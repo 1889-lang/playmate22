@@ -1,10 +1,12 @@
 <view class="profile-container">
+  <!-- 1. 宝宝档案主卡 -->
   <view class="warm-card baby-card">
     <view class="baby-header">
       <view class="baby-avatar">👶</view>
       <view class="baby-meta">
         <text class="baby-title">{{babyName ? babyName : '小芽芽'}} · {{babyAge !== null ? babyAge + '个月大' : '7个月大'}}</text>
         <text class="baby-subtitle">在爱与游戏中慢慢长大</text>
+        <text class="sync-hint" wx:if="{{syncHint}}">{{syncHint}}</text>
       </view>
     </view>
 
@@ -31,24 +33,125 @@
     </view>
   </view>
 
-  <view class="warm-card support-card">
-    <view class="support-header">
-      <text class="support-icon">🌿</text>
-      <text class="support-title">育儿顾问与支持</text>
+  <!-- 2. 玩伴权益中心（会员权益专用；邀请奖励统一放到下方邀请卡，避免同一规则重复表达） -->
+  <view class="warm-card rights-card" bindtap="openRightsDetail">
+    <view class="rights-top">
+      <view class="rights-badge">✨ 玩伴会员中心</view>
+      <text class="rights-status" catchtap="openMembership">{{memberStatusText}} ›</text>
     </view>
-    <text class="support-tip">1 对 1 陪伴答疑，交流更多月龄适龄玩法。</text>
-    <view class="wechat-row">
-      <text class="wechat-code">微信：wanbandaili_helper</text>
-      <button class="mini-copy-btn" bindtap="copyWeChat">复制</button>
+    <view class="rights-grid">
+      <view class="rights-item">
+        <text class="rights-num">全月龄</text>
+        <text class="rights-desc">会员畅玩全部活动</text>
+      </view>
+      <view class="rights-divider"></view>
+      <view class="rights-item">
+        <text class="rights-num">全部主题</text>
+        <text class="rights-desc">会员期内自动解锁</text>
+      </view>
+    </view>
+    <view class="rights-banner" catchtap="openMembership">
+      <text class="banner-text">💚 开通会员 · 解锁全部会员活动与主题</text>
+      <text class="banner-arrow">›</text>
+    </view>
+    <view class="rights-banner" catchtap="openRedeemModal">
+      <text class="banner-text">🔑 输入兑换码 · 激活会员权益</text>
+      <text class="banner-arrow">›</text>
     </view>
   </view>
 
-  <view class="reset-box">
-    <view class="reset-btn" bindtap="handleReset">
-      <text>↺ 恢复初始状态（清空全部数据）</text>
+  <!-- 2.5 邀请好友卡：标题 / 奖励说明 / 领取条件分层展示，避免重叠与重复 -->
+  <view class="warm-card invite-card">
+    <text class="invite-title">🎁 邀请好友，双方各得 7 天会员</text>
+    <text class="invite-desc">分享给还没用过玩伴日历的新朋友，一起记录宝宝的陪伴时光。</text>
+
+    <view class="invite-rule">
+      <text class="invite-rule-label">领取条件</text>
+      <text class="invite-rule-text">好友通过你的分享注册后 7 天内，累计 3 天每天完成 1 次陪玩打卡，双方各自获得 7 天会员，时长自动顺延。</text>
+    </view>
+
+    <button class="invite-share-btn" open-type="share">
+      <text class="invite-share-text">📣 立即邀请好友</text>
+    </button>
+
+    <!-- 统计：三项数字一行平铺，不做卡片堆叠；未登录时只留一行提示 -->
+    <view class="invite-stats" wx:if="{{inviteLoaded}}">
+      <view class="invite-stat">
+        <text class="invite-stat-num">{{inviteTotal}}</text>
+        <text class="invite-stat-label">已邀请</text>
+      </view>
+      <view class="invite-stat">
+        <text class="invite-stat-num">{{inviteInProgress}}</text>
+        <text class="invite-stat-label">进行中</text>
+      </view>
+      <view class="invite-stat">
+        <text class="invite-stat-num">{{inviteCompleted}}</text>
+        <text class="invite-stat-label">已完成</text>
+      </view>
+      <view class="invite-stat">
+        <text class="invite-stat-num">{{inviteMonthlyUsed}}/{{inviteMonthlyLimit}}</text>
+        <text class="invite-stat-label">本月奖励</text>
+      </view>
+    </view>
+    <view class="invite-stats" wx:else>
+      <text class="invite-stats-text muted">登录后可查看邀请进度与奖励</text>
+    </view>
+
+    <view class="invite-list" wx:if="{{inviteItems.length}}">
+      <view class="invite-row" wx:for="{{inviteItems}}" wx:key="index">
+        <text class="invite-friend">好友 {{item.inviteeMasked}}</text>
+        <view class="invite-progress">
+          <text class="invite-days {{item.statusClass === 'done' ? 'done' : ''}}">连续 {{item.validDaysCount}}/{{item.requiredDays}} 天</text>
+          <text class="invite-status {{item.statusClass}}">{{item.statusText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 邀请规则收进可展开区域，首屏只保留核心信息 -->
+    <view class="invite-rules-toggle" bindtap="toggleInviteRules">
+      <text class="invite-rules-toggle-text">{{inviteRulesOpen ? '收起邀请规则 ▲' : '查看邀请规则 ▼'}}</text>
+    </view>
+    <view class="invite-rules-body" wx:if="{{inviteRulesOpen}}">
+      <text class="invite-rules-line">· 仅限从未注册过玩伴日历的新用户，同一好友只能计入一次</text>
+      <text class="invite-rules-line">· 「3 天打卡」指好友注册后 7 天内，累计 3 个自然日各完成至少 1 次有效陪玩打卡</text>
+      <text class="invite-rules-line">· 奖励自动发放，会员时长在原有基础上顺延，不会覆盖剩余天数</text>
+      <text class="invite-rules-line">· 每位用户每月最多可领取 3 次邀请奖励</text>
+      <text class="invite-rules-line">· 同一设备、同一微信号重复注册不计入邀请</text>
     </view>
   </view>
 
+  <!-- 3. 合并后的统一服务与设置卡（客服 + 反馈 + 隐私，零重复） -->
+  <view class="warm-card menu-card">
+    <view class="menu-item">
+      <view class="menu-left">
+        <view class="menu-dot green"></view>
+        <text class="menu-label">玩伴小助手 · 客服</text>
+      </view>
+      <button class="mini-copy-btn" bindtap="copyWeChat">复制微信</button>
+    </view>
+
+    <view class="menu-divider"></view>
+
+    <view class="menu-item" bindtap="openFeedback">
+      <view class="menu-left">
+        <view class="menu-dot teal"></view>
+        <text class="menu-label">意见反馈与玩法许愿</text>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+    
+    <view class="menu-divider"></view>
+
+    <view class="menu-item" bindtap="openPrivacy">
+      <view class="menu-left">
+        <view class="menu-dot amber"></view>
+        <text class="menu-label">用户协议与隐私保护</text>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+
+  <!-- 月龄选择弹窗（保持原样） -->
   <view class="age-modal-mask" wx:if="{{showAgeModal}}" bindtap="closeAgeModal">
     <view class="age-sheet" catchtap="preventBubble">
       <view class="sheet-title-bar">

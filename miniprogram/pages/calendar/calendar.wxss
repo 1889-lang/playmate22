@@ -237,6 +237,22 @@
 .thumb-img {
   width: 100%;
   height: 100%;
+  display: block;
+}
+
+/* 无封面时的中性占位：不显示破图 */
+.thumb-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #F6F4EC;
+}
+
+.thumb-empty-icon {
+  font-size: 28rpx;
+  opacity: 0.45;
 }
 
 .entry-chevron {
@@ -270,4 +286,41 @@
 .empty-desc {
   font-size: 22rpx;
   color: #85877B;
+}
+
+/* 首次进入（完全没有足迹）的空状态：仅追加样式，不改动上面的基础空状态 */
+.first-time-empty {
+  padding: 72rpx 40rpx;
+}
+
+.first-time-empty .empty-desc {
+  line-height: 1.7;
+  padding: 0 8rpx;
+}
+
+.empty-action-btn {
+  margin-top: 28rpx;
+  padding: 18rpx 56rpx;
+  background-color: #62AD78;
+  color: #FFFFFF;
+  font-size: 26rpx;
+  font-weight: 600;
+  border-radius: 40rpx;
+  letter-spacing: 1rpx;
+}
+
+.empty-action-btn:active {
+  opacity: 0.85;
+}
+
+/* 云端记录同步状态（仅新增，不改动既有样式） */
+.records-sync-hint {
+  font-size: 22rpx;
+  color: #A0AEC0;
+  margin-left: 16rpx;
+}
+
+.records-sync-retry {
+  color: #C77B5A;
+  text-decoration: underline;
 }

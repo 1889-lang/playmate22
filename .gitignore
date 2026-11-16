@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# 本地临时产物：预览二维码、截图、上传备份包等
+tmp/
+*.bak
+*.bak-*
+# 无引用的杂散数据文件（78KB，非活动素材）
+miniprogram/data/XXQGqGx8

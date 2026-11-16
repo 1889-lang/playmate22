@@ -52,6 +52,59 @@
   width: 100%;
   height: 480rpx;
   background-color: #FAF9F2;
+  position: relative;
+}
+
+/* 封面骨架占位：图片解码完成前先撑住版面，避免版面跳动 */
+.cover-skeleton,
+.thumb-skeleton {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(100deg, #F2F0E8 25%, #FAF9F2 37%, #F2F0E8 63%);
+  background-size: 400% 100%;
+  animation: pm-shimmer 1.4s ease-in-out infinite;
+  z-index: 0;
+}
+
+@keyframes pm-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* 加载失败兜底：中性提示，不显示破图 */
+.cover-fallback,
+.thumb-fallback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #F6F4EC;
+  border-radius: inherit;
+}
+
+.cover-fallback-icon {
+  font-size: 40rpx;
+  opacity: 0.55;
+  margin-bottom: 8rpx;
+}
+
+.cover-fallback-text {
+  font-size: 22rpx;
+  color: #A9A79C;
+}
+
+.thumb-fallback-icon {
+  font-size: 32rpx;
+  opacity: 0.5;
 }
 
 .cover-image {
@@ -82,8 +135,9 @@
 .tags-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 14rpx;
+  gap: 12rpx 14rpx;
   margin-bottom: 32rpx;
+  align-items: center;
 }
 
 .tag-pill {
@@ -93,6 +147,14 @@
   padding: 8rpx 20rpx;
   border-radius: 16rpx;
   font-weight: 600;
+  /* 「大运动」「⏱ 6-10分钟」这类标签在窄屏上不被压成两行 */
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
 }
 
 .start-btn-wrap {
@@ -183,4 +245,104 @@
   font-weight: 700;
   color: #292524;
   text-align: center;
+}
+
+/* 修复首页主推荐卡片与插画的留白呼吸感 */
+.hero-card, .main-card, .card-container, .featured-card {
+  padding: 24rpx !important;
+  box-sizing: border-box !important;
+  background-color: #FFFFFF !important;
+  border-radius: 36rpx !important;
+}
+
+.hero-image, .main-image, .card-cover, .hero-cover {
+  width: 100% !important;
+  border-radius: 24rpx !important;
+  display: block !important;
+}
+
+
+/* ========================================================
+   精细对齐 Google AI Studio：大卡片与下方三张小卡片的留白与呼吸感
+   ======================================================== */
+
+/* 1. 主大卡片整体内边距与封面插画内缩 */
+.featured-card {
+  padding: 24rpx !important;
+  background: #FFFFFF !important;
+  border-radius: 36rpx !important;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.04) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.cover-box {
+  width: 100% !important;
+  border-radius: 24rpx !important;
+  overflow: hidden !important;
+}
+
+.cover-image {
+  width: 100% !important;
+  height: 440rpx !important;
+  border-radius: 24rpx !important;
+  display: block !important;
+  position: relative !important;
+  z-index: 1 !important;
+  background-color: #FAF9F2 !important;
+}
+
+/* 2. 下方“今天还想玩什么”三张小卡片：独立白底、四周留白、圆角与阴影 */
+.gallery-item {
+  background: #FFFFFF !important;
+  border-radius: 24rpx !important;
+  padding: 16rpx 14rpx 18rpx !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.04) !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+.gallery-thumb-box {
+  width: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 16rpx !important;
+  overflow: hidden !important;
+  background-color: #F8F7F2 !important;
+  position: relative !important;
+}
+
+.gallery-thumb {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 16rpx !important;
+  display: block !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.gallery-item-title {
+  margin-top: 14rpx !important;
+  font-size: 24rpx !important;
+  color: #2D3748 !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  width: 100% !important;
+}
+
+/* 3. 避免下方列表贴在底部 TabBar 上，垫出呼吸距离 */
+.gallery-row, .gallery-list, .backup-activities-row, .activities-gallery {
+  display: flex !important;
+  gap: 16rpx !important;
+  padding-bottom: 40rpx !important;
+}
+
+.page-container, .index-container {
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom)) !important;
 }

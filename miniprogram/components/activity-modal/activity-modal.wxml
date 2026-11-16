@@ -8,31 +8,57 @@
       <view class="round-icon-btn" bindtap="handleClose">✕</view>
     </view>
 
-    <view class="illustration-frame">
-      <image class="cover-art" src="{{activity.coverImage || activity.illustrationUrl || activity.image}}" mode="aspectFill" />
+    <view class="detail-state" wx:if="{{state === 'loading'}}">
+      <text class="detail-state-icon">⏳</text>
+      <text class="detail-state-title">正在加载玩法详情…</text>
     </view>
+    <view class="detail-state" wx:elif="{{state === 'locked'}}">
+      <text class="detail-state-icon">🔒</text>
+      <text class="detail-state-title">{{stateMessage || '该活动属于付费主题，解锁后可查看完整内容'}}</text>
+      <text class="detail-state-desc">解锁对应主题后，即可查看完整玩法步骤与陪伴提示。</text>
+    </view>
+    <view class="detail-state" wx:elif="{{state === 'notfound'}}">
+      <text class="detail-state-icon">🍂</text>
+      <text class="detail-state-title">{{stateMessage || '活动不存在或已下架'}}</text>
+    </view>
+    <view class="detail-state" wx:elif="{{state === 'error'}}">
+      <text class="detail-state-icon">📡</text>
+      <text class="detail-state-title">网络连接失败，暂时无法加载玩法详情</text>
+      <view class="state-retry-btn" catchtap="onRetryTap">
+        <text class="state-retry-text">重新加载</text>
+      </view>
+    </view>
+    <block wx:else>
+      <view class="offline-hint" wx:if="{{stateMessage}}">
+        <text class="offline-hint-text">{{stateMessage}}</text>
+      </view>
 
-    <view class="steps-section">
-      <text class="section-badge">极简三步法</text>
-      <view class="step-row" wx:for="{{activity.steps}}" wx:key="index">
-        <view class="step-number">{{index + 1}}</view>
-        <view class="step-text-wrap">
-          <text class="step-bold" wx:if="{{item.title}}">{{item.title}}：</text>
-          <text class="step-bold" wx:elif="{{item.bold}}">{{item.bold}}：</text>
-          <text class="step-desc">{{item.description || item.desc || item}}</text>
+      <view class="illustration-frame">
+        <image class="cover-art" src="{{activity.coverImage || activity.illustrationUrl || activity.image}}" mode="aspectFill" />
+      </view>
+
+      <view class="steps-section">
+        <text class="section-badge">极简三步法</text>
+        <view class="step-row" wx:for="{{activity.steps}}" wx:key="index">
+          <view class="step-number">{{index + 1}}</view>
+          <view class="step-text-wrap">
+            <text class="step-bold" wx:if="{{item.title}}">{{item.title}}：</text>
+            <text class="step-bold" wx:elif="{{item.bold}}">{{item.bold}}：</text>
+            <text class="step-desc">{{item.description || item.desc || item}}</text>
+          </view>
         </view>
       </view>
-    </view>
 
-    <view class="tips-box" wx:if="{{activity.safetyReminder || activity.tips}}">
-      <text class="tips-heading">💡 陪伴互动锦囊</text>
-      <text class="tips-body">{{activity.safetyReminder || activity.tips}}</text>
-    </view>
-
-    <view class="sheet-bottom">
-      <view class="primary-green-btn" catchtap="onFinishTap">
-        <text>结束陪伴</text>
+      <view class="tips-box" wx:if="{{activity.safetyReminder || activity.tips}}">
+        <text class="tips-heading">💡 陪伴互动锦囊</text>
+        <text class="tips-body">{{activity.safetyReminder || activity.tips}}</text>
       </view>
-    </view>
+
+      <view class="sheet-bottom">
+        <view class="primary-green-btn" catchtap="onFinishTap">
+          <text>结束陪伴</text>
+        </view>
+      </view>
+    </block>
   </view>
 </view>

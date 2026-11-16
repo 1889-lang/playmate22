@@ -3,7 +3,7 @@
 const INITIAL_ACTIVITIES= [
   {
     id: 'act-01',
-    coverImage: '/assets/activities/paper_sound_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/paper_sound_detail.png',
     title: '彩色纸条沙沙响',
     subtitle: '锻炼听觉定位与双手抓握能力',
     ageRange: '6-8个月',
@@ -29,7 +29,7 @@ const INITIAL_ACTIVITIES= [
   },
   {
     id: 'act-02',
-    coverImage: '/assets/activities/airplane_tummy_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/airplane_tummy_detail.png',
     title: '翻身小飞机',
     subtitle: '促进前庭觉发育与腰背部肌肉力量',
     ageRange: '6-8个月',
@@ -56,7 +56,7 @@ const INITIAL_ACTIVITIES= [
   },
   {
     id: 'act-03',
-    coverImage: '/assets/activities/sensory_box_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/sensory_box_detail.png',
     title: '精细抓抓乐（触觉盒）',
     subtitle: '体验不同材质的触觉差异，促进手部触觉辨别',
     ageRange: '6-8个月',
@@ -83,7 +83,7 @@ const INITIAL_ACTIVITIES= [
   },
   {
     id: 'act-04',
-    coverImage: '/assets/activities/mirror_face_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/mirror_face_detail.png',
     title: '照镜子做鬼脸',
     subtitle: '建立自我认知与面部表情模仿',
     ageRange: '6-8个月',
@@ -105,12 +105,12 @@ const INITIAL_ACTIVITIES= [
     source: '幼儿心理发展研究指引',
     isReviewed: true,
     reviewStatus: 'approved',
-    coverImage: '/assets/activities/mirror_face_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/mirror_face_detail.png',
     accentColor: 'blue'
   },
   {
     id: 'act-05',
-    coverImage: '/assets/activities/seek_hide_seek_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/seek_hide_seek_detail.png',
     title: '寻找躲猫猫',
     subtitle: '培养客体永久性概念（物体离开视线依然存在）',
     ageRange: '6-8个月',
@@ -132,7 +132,7 @@ const INITIAL_ACTIVITIES= [
     source: '皮亚杰认知发展观察法',
     isReviewed: true,
     reviewStatus: 'approved',
-    coverImage: '/assets/activities/seek_hide_seek_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/seek_hide_seek_detail.png',
     accentColor: 'sage'
   },
   {
@@ -209,7 +209,7 @@ const INITIAL_ACTIVITIES= [
     source: '婴儿精细动作训练指南',
     isReviewed: true,
     reviewStatus: 'approved',
-    coverImage: '/assets/activities/ball_grasp_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/ball_grasp_detail.png',
     accentColor: 'blue'
   },
   {
@@ -494,7 +494,7 @@ const INITIAL_ACTIVITIES= [
   },
   {
     id: 'act-20',
-    coverImage: '/assets/activities/tummy_crawling_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/tummy_crawling_detail.png',
     title: '俯卧爬行逗引（向前够玩具）',
     subtitle: '为爬行做准备，锻炼四肢协调发力',
     ageRange: '6-8个月',

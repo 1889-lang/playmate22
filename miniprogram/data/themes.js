@@ -6,7 +6,7 @@ const THEMES = [
     description: '6-8个月的宝宝对周围环境的材质、声音与视觉动态有着天然的好奇。无需复杂昂贵的玩偶，利用客厅里常见的无毒纸条、轻柔手绢、软积木与小布球，就能在爬行垫上搭建一个温馨安全的感官感受乐园。',
     targetGoal: '帮助宝宝感受不同材质的触觉差异，练习双侧手掌抓拉与注意力聚焦，在居家温馨陪伴中享受探索的快乐。',
     ageRange: '6-8个月',
-    coverImage: '/assets/activities/sensory_box_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/sensory_box_detail.png',
     status: 'published',
     sortOrder: 1
   },
@@ -17,7 +17,7 @@ const THEMES = [
     description: '在宝宝开口说出第一个字之前，眼神注视、唇形与语调模仿以及简单的肢体动作，是早期亲子沟通的重要桥梁。通过充满爱意的做鬼脸、小动物叫声与拍手游戏，让每一次互动都充满情绪呼应。',
     targetGoal: '建立亲子视线聚焦与发音轮流社交意识，引导宝宝观察表情、倾听拟声词汇并尝试模仿简单肢体动作。',
     ageRange: '6-8个月',
-    coverImage: '/assets/activities/vocal_imitation_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/vocal_imitation_detail.png',
     status: 'published',
     sortOrder: 2
   },
@@ -28,7 +28,7 @@ const THEMES = [
     description: '趴卧与挪动是宝宝探索四周空间的自然过程。在安全柔软的爬行垫上，通过摇晃发声玩具逗引宝宝向前够取，让日常体感互动充满陪伴乐趣。',
     targetGoal: '鼓励宝宝在趴卧姿势下保持双肘支撑，试着单手前伸摸取前方玩具，体验自主运动的快乐。',
     ageRange: '6-8个月',
-    coverImage: '/assets/activities/tummy_crawling_detail.png',
+    coverImage: 'https://api.wanmate.cn/assets/activities/tummy_crawling_detail.png',
     status: 'published',
     sortOrder: 3
   }

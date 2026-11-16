@@ -35,7 +35,32 @@
   "compileType": "miniprogram",
   "libVersion": "2.32.3",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "tests"
+      },
+      {
+        "type": "suffix",
+        "value": ".bak"
+      },
+      {
+        "type": "suffix",
+        "value": ".orig"
+      },
+      {
+        "type": "folder",
+        "value": "assets/activities"
+      },
+      {
+        "type": "file",
+        "value": "assets/images/seek_hide_seek_detail_1793840108536.jpg"
+      },
+      {
+        "type": "file",
+        "value": "assets/images/seek_hide_seek_detail_1793840598398.jpg"
+      }
+    ],
     "include": []
   },
   "simulatorPluginLibVersion": {},

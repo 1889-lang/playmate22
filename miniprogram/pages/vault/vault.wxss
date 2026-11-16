@@ -55,6 +55,7 @@ page {
 
 .theme-scroll-row {
   width: 100%;
+  height: 216rpx;
   white-space: nowrap;
   display: flex;
   box-sizing: border-box;
@@ -84,6 +85,21 @@ page {
   border-color: #4D7C5F;
   box-shadow: 0 8rpx 24rpx rgba(77, 124, 95, 0.3);
   transform: translateY(-2rpx);
+}
+
+/* 已选主题标识（替代原来的「取消主题」按钮） */
+.theme-selected-badge {
+  position: absolute;
+  top: 12rpx;
+  right: 12rpx;
+  z-index: 3;
+  padding: 4rpx 14rpx;
+  border-radius: 20rpx;
+  background: rgba(77, 124, 95, 0.92);
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .theme-card-bg {
@@ -170,22 +186,35 @@ page {
 
 .tag-row {
   width: 100%;
+  height: 68rpx;
   white-space: nowrap;
-  display: block;
+  display: flex;
   margin-bottom: 16rpx;
+  /* 横向滚动容器：子项不换行、不被压缩 */
+  flex-wrap: nowrap;
+  align-items: center;
+  box-sizing: border-box;
 }
 
 .filter-tag {
-  display: inline-block;
-  padding: 10rpx 28rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 28rpx;
+  height: 56rpx;
   margin-right: 16rpx;
   border-radius: 36rpx;
   font-size: 26rpx;
-  line-height: 1.4;
+  line-height: 1.2;
   background-color: #FFFFFF;
   color: #4A5568;
   border: 1rpx solid #EAEBE6;
-  vertical-align: middle;
+  box-sizing: border-box;
+  /* 「大运动」等 3-4 字标签在窄屏下不被压成两行 / 不被挤扁 */
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
 }
 
 .filter-tag.active {
@@ -214,12 +243,60 @@ page {
   background-color: #FDFCF7;
 }
 
+.card-thumb-box {
+  width: 180rpx;
+  height: 180rpx;
+  border-radius: 20rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+  background-color: #F5F4EE;
+}
+
+.card-thumb-skeleton {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(100deg, #F2F0E8 25%, #FBFAF5 37%, #F2F0E8 63%);
+  background-size: 400% 100%;
+  animation: vault-shimmer 1.4s ease-in-out infinite;
+  z-index: 0;
+}
+
+@keyframes vault-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+.card-thumb-fallback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #F6F4EC;
+}
+
+.card-thumb-fallback-icon {
+  font-size: 30rpx;
+  opacity: 0.5;
+}
+
 .card-thumb {
   width: 180rpx;
   height: 180rpx;
   border-radius: 20rpx;
   background-color: #F5F4EE;
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+  display: block;
 }
 
 .card-info {
@@ -234,12 +311,19 @@ page {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12rpx;
 }
 
 .card-title {
   font-size: 32rpx;
   font-weight: 600;
   color: #2D3748;
+  /* 长标题省略，绝不去挤压右侧「大运动」等分类标签 */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .card-badge {
@@ -248,6 +332,13 @@ page {
   border-radius: 12rpx;
   background: #EAF3EC;
   color: #4D7C5F;
+  /* 分类标签必须独占一行文字，不允许被压成竖排 */
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  line-height: 1.6;
+  align-self: flex-start;
+  margin-top: 4rpx;
 }
 
 .card-sub {
@@ -277,4 +368,13 @@ page {
   font-size: 24rpx;
   font-weight: 500;
   color: #2E5A44;
+}
+
+
+/* 保证列表正常撑开并预留 TabBar 安全高度 */
+.activity-list {
+  width: 100% !important;
+  display: block !important;
+  min-height: 200rpx !important;
+  padding-bottom: calc(120rpx + env(safe-area-inset-bottom)) !important;
 }

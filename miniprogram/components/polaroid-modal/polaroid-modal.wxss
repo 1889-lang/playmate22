@@ -14,7 +14,20 @@
   box-sizing: border-box;
 }
 
+/* 点击关闭专用遮罩：与外层容器分离，
+   这样 catchtouchmove 不会拦到内部 swiper / 滚动区域的触摸手势 */
+.polaroid-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+}
+
 .modal-card {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 580rpx;
   background-color: #FAF9F2;
@@ -25,6 +38,17 @@
   flex-direction: column;
   align-items: center;
   box-shadow: 0 16rpx 40rpx rgba(0, 0, 0, 0.12);
+}
+
+/* 只读标记：明确告诉用户历史足迹不可编辑 */
+.readonly-chip {
+  font-size: 18rpx;
+  font-weight: 600;
+  color: #718096;
+  background-color: #EDF0F4;
+  border-radius: 10rpx;
+  padding: 2rpx 10rpx;
+  margin-left: 4rpx;
 }
 
 .modal-top-banner {
@@ -94,6 +118,55 @@
   width: 100%;
   height: 100%;
   border-radius: 12rpx;
+  display: block;
+}
+
+/* 查看模式：多图轮播（swiper 必须有确定高度，否则滑动区域为 0） */
+.photo-swiper {
+  width: 100%;
+  height: 100%;
+}
+
+.photo-swiper swiper-item {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 多图切换按钮 */
+.photo-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: rgba(45, 55, 72, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+
+.photo-nav-prev {
+  left: 12rpx;
+}
+
+.photo-nav-next {
+  right: 12rpx;
+}
+
+.photo-nav-icon {
+  color: #FFFFFF;
+  font-size: 34rpx;
+  line-height: 1;
+  margin-top: -4rpx;
+}
+
+.swipe-hint {
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: #A0AEC0;
 }
 
 .camera-floating-btn {
@@ -168,13 +241,13 @@
 }
 
 .primary-save-btn {
-  width: 280rpx !important;
+  width: 320rpx !important;
   height: 72rpx !important;
   line-height: 72rpx !important;
   padding: 0 !important;
   background: #2E5A44 !important;
   color: #FFFFFF !important;
-  font-size: 26rpx !important;
+  font-size: 24rpx !important;
   font-weight: 500 !important;
   border-radius: 36rpx !important;
   margin: 0 0 12rpx 0 !important;
@@ -182,6 +255,10 @@
   align-items: center;
   justify-content: center;
   border: none !important;
+}
+
+.primary-save-btn[disabled] {
+  opacity: 0.6;
 }
 
 .close-text-btn {

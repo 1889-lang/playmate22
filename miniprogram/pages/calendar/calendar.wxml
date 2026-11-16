@@ -30,10 +30,12 @@
   <view class="records-container">
     <view class="records-header">
       <text class="records-title">{{selectedDate ? selectedDate + ' 陪伴手账' : '成长陪伴手账'}}</text>
+      <text class="records-sync-hint" wx:if="{{recordsSyncState === 'syncing'}}">同步中…</text>
+      <text class="records-sync-hint records-sync-retry" wx:elif="{{recordsSyncState === 'error'}}" bindtap="retrySyncRecords">同步失败，点此重试</text>
     </view>
 
     <block wx:if="{{groupedRecords.length > 0}}">
-      <block wx:for="{{groupedRecords}}" wx:key="dateStr" wx:for-item="group">
+      <block wx:for="{{groupedRecords}}" wx:key="dateStr" wx:for-item="group" wx:for-index="gIdx">
         <view class="date-group-box">
           <view class="group-date-header">
             <view class="green-dot-bullet"></view>
@@ -41,15 +43,18 @@
           </view>
 
           <view class="group-items-list">
-            <block wx:for="{{group.activities}}" wx:key="activityId">
-              <view class="handbook-entry-card" bindtap="openPolaroidModal" data-index="{{item.firstRecordIndex}}">
+            <block wx:for="{{group.activities}}" wx:key="activityId" wx:for-index="aIdx">
+              <view class="handbook-entry-card" bindtap="openPolaroidModal" data-gi="{{gIdx}}" data-ai="{{aIdx}}">
                 <view class="entry-left-meta">
                   <text class="entry-activity-title">{{item.cleanTitle}}</text>
                   <text class="entry-duration-meta">陪伴 {{item.totalDuration}} 分钟 · 共 {{item.totalCount}} 次</text>
                 </view>
                 <view class="entry-right-thumb">
                   <view class="thumb-frame">
-                    <image class="thumb-img" src="{{item.coverImage}}" mode="aspectFill" />
+                    <view class="thumb-empty" wx:if="{{!item.coverImage}}">
+                      <text class="thumb-empty-icon">🌿</text>
+                    </view>
+                    <image wx:else class="thumb-img" src="{{item.coverImage}}" mode="aspectFill" lazy-load />
                   </view>
                   <text class="entry-chevron">›</text>
                 </view>
@@ -60,6 +65,13 @@
       </block>
     </block>
 
+    <view wx:elif="{{allRecords.length === 0}}" class="empty-state-card first-time-empty">
+      <text class="empty-icon">🌱</text>
+      <text class="empty-title">第一次陪玩记录，还没开始哦</text>
+      <text class="empty-desc">每一次陪伴都值得记录，完成一次活动后，这里就会留下你们的小足迹。</text>
+      <view class="empty-action-btn" bindtap="goToTodayRecommend">去今日推荐</view>
+    </view>
+
     <view wx:else class="empty-state-card">
       <text class="empty-icon">🌱</text>
       <text class="empty-title">这一天还没有留下陪伴印记</text>
@@ -69,8 +81,9 @@
 
   <polaroid-modal 
     visible="{{isPolaroidOpen}}" 
-    records="{{allRecords}}" 
-    initialIndex="{{polaroidIndex}}"
+    mode="view"
+    records="{{polaroidRecords}}" 
+    initial-index="{{polaroidIndex}}"
     bind:close="closePolaroidModal"
   />
 </view>

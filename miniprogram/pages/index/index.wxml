@@ -11,7 +11,21 @@
 
   <view class="featured-card" wx:if="{{currentActivity}}">
     <view class="cover-box" bindtap="handleSelectActivity" data-id="{{currentActivity.id}}">
-      <image class="cover-image" src="{{currentActivity.coverImage}}" mode="aspectFill" />
+      <!-- 骨架占位：图片解码完成前先撑住版面，避免从 0 高度跳到 440rpx -->
+      <view class="cover-skeleton" wx:if="{{coverStates[currentActivity.id] !== 'ok'}}"></view>
+      <view class="cover-fallback" wx:if="{{!currentActivity.hasCover || coverStates[currentActivity.id] === 'error'}}">
+        <text class="cover-fallback-icon">🌿</text>
+        <text class="cover-fallback-text">封面暂时没能加载出来</text>
+      </view>
+      <image
+        wx:if="{{currentActivity.hasCover}}"
+        class="cover-image {{coverStates[currentActivity.id] === 'ok' ? 'is-loaded' : ''}}"
+        src="{{currentActivity.coverImage}}"
+        mode="aspectFill"
+        binderror="handleCoverError"
+        bindload="handleCoverLoad"
+        data-id="{{currentActivity.id}}"
+      />
     </view>
 
     <view class="card-content">
@@ -43,7 +57,20 @@
       <block wx:for="{{backupActivities}}" wx:key="id">
         <view class="gallery-item" bindtap="handleSelectActivity" data-id="{{item.id}}">
           <view class="gallery-thumb-box">
-            <image class="gallery-thumb" src="{{item.coverImage}}" mode="aspectFill" />
+            <view class="thumb-skeleton" wx:if="{{coverStates[item.id] !== 'ok'}}"></view>
+            <view class="thumb-fallback" wx:if="{{!item.hasCover || coverStates[item.id] === 'error'}}">
+              <text class="thumb-fallback-icon">🌿</text>
+            </view>
+            <image
+              wx:if="{{item.hasCover}}"
+              class="gallery-thumb {{coverStates[item.id] === 'ok' ? 'is-loaded' : ''}}"
+              src="{{item.coverImage}}"
+              mode="aspectFill"
+              lazy-load="{{true}}"
+              binderror="handleCoverError"
+              bindload="handleCoverLoad"
+              data-id="{{item.id}}"
+            />
           </view>
           <text class="gallery-item-title">{{item.cleanTitle}}</text>
         </view>
@@ -55,8 +82,11 @@
   <activity-modal 
     visible="{{isModalOpen}}" 
     activity="{{selectedActivity}}" 
+    state="{{detailState}}"
+    state-message="{{detailMessage}}"
     bind:close="handleCloseModal"
     bind:finish="handleCompletePlay"
+    bind:retry="handleRetryDetail"
   />
 
   <!-- 2. 完成陪伴打卡与拍立得一体弹窗（截图2） -->
