@@ -209,7 +209,16 @@ test('拍立得查看模式：只读、不换图、多图列表补齐封面', ()
 function loadCommit(env) {
   const storageStub = { saveFootprint: env.saveFootprint };
   const recordsStub = { createRecord: env.createRecord };
-  const authStub = { getToken: env.getToken };
+  const authStub = {
+    getToken: env.getToken,
+    // 与 utils/auth.getSession 语义一致：无 token 即游客，有 token 视为已登录
+    getSession: () => {
+      const token = env.getToken ? env.getToken() : '';
+      return token
+        ? { loggedIn: true, userId: 'test-user', reason: '' }
+        : { loggedIn: false, userId: '', reason: 'no-token' };
+    },
+  };
 
   const load = createLoader(env.wx, {
     [path.join(ROOT, 'utils/storage.js')]: storageStub,
@@ -233,10 +242,10 @@ test('落库提示：本地写失败时不谎报成功', async () => {
   assert.strictEqual(res.local, 'fail');
   assert.strictEqual(res.cloud, 'none');
   assert.strictEqual(wx.__calls.toasts.length, 1);
-  assert.ok(wx.__calls.toasts[0].title.indexOf('本地保存失败') === 0);
+  assert.strictEqual(wx.__calls.toasts[0].title, '保存失败，请重试');
 });
 
-test('落库提示：游客只报「已存入成长足迹」，不制造云端失败', async () => {
+test('落库提示：游客只报「保存成功！」，不制造失败提示', async () => {
   const wx = baseWx();
   let created = 0;
   const commit = loadCommit({
@@ -249,10 +258,10 @@ test('落库提示：游客只报「已存入成长足迹」，不制造云端�
   assert.strictEqual(res.local, 'ok');
   assert.strictEqual(res.cloud, 'skipped');
   assert.strictEqual(created, 0, '游客不发注定 401 的请求');
-  assert.strictEqual(wx.__calls.toasts[0].title, '已存入成长足迹');
+  assert.strictEqual(wx.__calls.toasts[0].title, '保存成功！');
 });
 
-test('落库提示：本地 + 云端都成功时报「已存入成长足迹并同步云端」', async () => {
+test('落库提示：本地 + 服务端都成功时报「保存成功！」', async () => {
   const wx = baseWx();
   const commit = loadCommit({
     wx,
@@ -265,10 +274,10 @@ test('落库提示：本地 + 云端都成功时报「已存入成长足迹并�
   assert.strictEqual(res.cloud, 'synced');
   assert.strictEqual(wx.__calls.loading, 1, '同步期间应有一次 loading 占位');
   assert.strictEqual(wx.__calls.hideLoading, 1);
-  assert.strictEqual(wx.__calls.toasts[0].title, '已存入成长足迹并同步云端');
+  assert.strictEqual(wx.__calls.toasts[0].title, '保存成功！');
 });
 
-test('落库提示：云端失败时只说「云端未同步」，不否定本地已保存', async () => {
+test('落库提示：服务端失败时报「保存失败，请重试」，不谎报成功', async () => {
   const wx = baseWx();
   const commit = loadCommit({
     wx,
@@ -284,15 +293,16 @@ test('落库提示：云端失败时只说「云端未同步」，不否定本�
   assert.strictEqual(res.local, 'ok');
   assert.strictEqual(res.cloud, 'failed');
 
+  // 本地写成功但服务端失败 = 整条记录没存完整，只能报失败，供上层「不自动关闭 + 可重试」
   const titles = wx.__calls.toasts.map((t) => t.title);
-  assert.deepStrictEqual(titles, ['已存本机，云端未同步']);
+  assert.deepStrictEqual(titles, ['保存失败，请重试']);
   assert.ok(
     titles.every((t) => t.indexOf('保存成功') < 0),
-    '不得再出现与云端失败互相矛盾的「保存成功」'
+    '不得出现与服务端失败互相矛盾的「保存成功」'
   );
 });
 
-test('落库提示：登录服务不可用时按游客处理，不弹云端失败', async () => {
+test('落库提示：登录服务不可用时按游客处理，不弹失败', async () => {
   const wx = baseWx();
   const commit = loadCommit({
     wx,
@@ -307,7 +317,7 @@ test('落库提示：登录服务不可用时按游客处理，不弹云端失�
   const res = await commit.commitFootprint(RECORD);
   assert.strictEqual(res.local, 'ok');
   assert.strictEqual(res.cloud, 'skipped');
-  assert.strictEqual(wx.__calls.toasts[0].title, '已存入成长足迹');
+  assert.strictEqual(wx.__calls.toasts[0].title, '保存成功！');
 });
 
 /* ------------------------- P1：布局回归 ------------------------- */
@@ -341,6 +351,31 @@ test('布局：「大运动」等分类标签不允许被压成竖排', () => {
   assert.ok(tagPill[0].includes('white-space: nowrap'), '首页标签不得在字内换行');
 });
 
+test('布局：活动宝库筛选胶囊不被裁切，首尾不被内容区硬切', () => {
+  const vault = readFile('pages/vault/vault.wxss');
+
+  const row = vault.match(/\.tag-row\s*{[^}]*}/);
+  assert.ok(row, '找不到 .tag-row');
+  assert.ok(!/height:\s*\d/.test(row[0]), '横向滚动行不得固定高度（会裁切胶囊顶部，出现上平下圆）');
+  assert.ok(row[0].includes('padding: 4rpx 32rpx'), '行内需留出上下呼吸 + 左右 32rpx 内边距');
+
+  const section = vault.match(/\.filter-section\s*{[^}]*}/);
+  assert.ok(/-32rpx/.test(section[0]), '筛选区需左右出血到屏幕边缘，避免尾端胶囊贴内容边界被切半');
+
+  const tag = vault.match(/\.filter-tag\s*{[^}]*}/);
+  assert.ok(tag[0].includes('height: 56rpx'), '胶囊高度 56rpx');
+  assert.ok(tag[0].includes('border-radius: 28rpx'), '圆角半径应等于高度一半，保证是标准胶囊');
+  assert.ok(vault.match(/\.filter-tag-cat\.active\s*{[^}]*}/), '分类行选中态需有独立样式（深浅两级绿）');
+
+  const wxml = readFile('pages/vault/vault.wxml');
+  assert.ok(wxml.includes('filter-tag filter-tag-cat'), '分类行胶囊需带 filter-tag-cat 类');
+  assert.ok(
+    /scroll-x class="tag-scroll"[\s\S]*?<view class="tag-row">/.test(wxml),
+    '筛选行必须是 scroll-view 包内层 .tag-row（滚动容器不承担布局，避免固定高度裁切）'
+  );
+  assert.ok(vault.match(/\.tag-scroll \+ \.tag-scroll\s*{[^}]*}/), '两行之间需有独立间距规则');
+});
+
 test('拍立得：遮罩与卡片分层，catchtouchmove 不能拦到 swiper', () => {
   const wxml = readFile('components/polaroid-modal/polaroid-modal.wxml');
   const maskTag = wxml.match(/<view[\s\S]*?class="polaroid-mask"[\s\S]*?>/);
@@ -355,12 +390,15 @@ test('拍立得：遮罩与卡片分层，catchtouchmove 不能拦到 swiper', (
   assert.ok(wxml.includes('class="polaroid-photo-box"') && wxml.includes('<swiper'), '多图轮播必须保留');
 });
 
-test('拍立得：查看模式明确标注只读且不渲染换图入口', () => {
+test('拍立得：查看模式不出现「只读」字样，且不渲染换图入口', () => {
   const wxml = readFile('components/polaroid-modal/polaroid-modal.wxml');
   const viewBlock = wxml.split("mode === 'view'")[1] || '';
+  const viewOnly = viewBlock.split('wx:else')[0];
   const createBlock = viewBlock.split('wx:else')[1] || '';
-  assert.ok(viewBlock.includes('readonly-chip'), '只读模式应有「只读」标记');
-  assert.ok(!viewBlock.split('wx:else')[0].includes('handleChoosePhoto'), '只读模式不得绑定换图');
+  // 「只读」是 mode="view" 的内部状态术语，妈妈们只是回顾照片，不该看到权限感文案
+  assert.ok(!viewOnly.includes('只读'), '查看模式不得出现「只读」字样');
+  assert.ok(!viewOnly.includes('readonly-chip'), '只读标签与其样式类应彻底移除');
+  assert.ok(!viewOnly.includes('handleChoosePhoto'), '查看模式不得绑定换图');
   assert.ok(createBlock.includes('handleChoosePhoto'), '新建模式需要保留换图入口');
 });
 

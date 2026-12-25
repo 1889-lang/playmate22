@@ -4,7 +4,6 @@
     <view class="theme-section-header">
       <view class="title-wrap">
         <text class="section-title">精选活动主题</text>
-        <text class="section-sub">横向滑动点选，再次点击可取消</text>
       </view>
     </view>
 
@@ -17,7 +16,7 @@
         >
           <image class="theme-card-bg" src="{{item.coverImage}}" mode="aspectFill" lazy-load />
           <view class="theme-card-overlay"></view>
-          <view class="theme-selected-badge" wx:if="{{selectedThemeId === item.id}}">✓ 已选择</view>
+          <view class="theme-selected-badge" wx:if="{{selectedThemeId === item.id}}">✓</view>
           <view class="theme-card-content">
             <view class="theme-card-badge">{{item.ageRange}}</view>
             <text class="theme-card-title">{{item.title}}</text>
@@ -31,26 +30,31 @@
     </scroll-view>
   </view>
 
-  <!-- 2. 原有全部筛选器区域（完整保留月龄与五大领域交互） -->
+  <!-- 2. 原有全部筛选器区域（完整保留月龄与五大领域交互）
+       结构：scroll-view 只负责横滑，内层 .tag-row 负责布局与内边距（对齐 Web 原型） -->
   <view class="filter-section">
-    <scroll-view scroll-x class="tag-row" enable-flex show-scrollbar="{{false}}">
-      <block wx:for="{{ageFilters}}" wx:key="*this">
-        <view 
-          class="filter-tag {{selectedAge === item ? 'active' : ''}}" 
-          data-age="{{item}}" 
-          bindtap="onSelectAge"
-        >{{item}}</view>
-      </block>
+    <scroll-view scroll-x class="tag-scroll" show-scrollbar="{{false}}">
+      <view class="tag-row">
+        <block wx:for="{{ageFilters}}" wx:key="*this">
+          <view 
+            class="filter-tag {{selectedAge === item ? 'active' : ''}}" 
+            data-age="{{item}}" 
+            bindtap="onSelectAge"
+          >{{item}}</view>
+        </block>
+      </view>
     </scroll-view>
 
-    <scroll-view scroll-x class="tag-row tag-row-sub" enable-flex show-scrollbar="{{false}}">
-      <block wx:for="{{categoryFilters}}" wx:key="*this">
-        <view 
-          class="filter-tag {{selectedCategory === item ? 'active' : ''}}" 
-          data-category="{{item}}" 
-          bindtap="onSelectCategory"
-        >{{item}}</view>
-      </block>
+    <scroll-view scroll-x class="tag-scroll" show-scrollbar="{{false}}">
+      <view class="tag-row">
+        <block wx:for="{{categoryFilters}}" wx:key="*this">
+          <view 
+            class="filter-tag filter-tag-cat {{selectedCategory === item ? 'active' : ''}}" 
+            data-category="{{item}}" 
+            bindtap="onSelectCategory"
+          >{{item}}</view>
+        </block>
+      </view>
     </scroll-view>
   </view>
 
@@ -98,14 +102,24 @@
   </view>
 
   <!-- 4. 原有活动详情与打卡手账交互弹窗 -->
-  <activity-modal 
-    visible="{{isModalOpen}}" 
-    activity="{{selectedActivity}}" 
+  <activity-modal
+    visible="{{isModalOpen}}"
+    activity="{{selectedActivity}}"
     state="{{detailState}}"
     state-message="{{detailMessage}}"
+    lock-code="{{detailCode}}"
     bind:close="handleCloseModal"
-    bind:finish="handleCompletePlay"
+    bind:record="handleRecordPlay"
     bind:retry="handleRetryDetail"
+    bind:unlock="handleLockAction"
+  />
+
+  <!-- 4.1 统一会员购买弹窗（会员锁定玩法 → 开通会员） -->
+  <vip-modal
+    id="vipModal"
+    visible="{{isVipModalOpen}}"
+    bind:close="handleCloseVipModal"
+    bind:purchased="onVipPurchased"
   />
 
   <polaroid-modal

@@ -34,7 +34,7 @@
       <el-table-column prop="id" label="用户 ID" min-width="220" show-overflow-tooltip />
       <el-table-column prop="openId" label="微信 openid" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
-          <span>{{ row.openId }}</span>
+          <span :title="'用户 ' + row.id">{{ maskOpenId(row.openId) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="110">
@@ -66,6 +66,7 @@
 import { onMounted } from 'vue';
 import ApiStateAlert from '@/components/ApiStateAlert.vue';
 import { listUsers } from '@/api/modules';
+import { maskOpenId } from '@/utils/format';
 import { usePagedList } from '@/composables/usePagedList';
 
 const { rows, total, page, pageSize, state, message, query, load, search, reset, changePage } =

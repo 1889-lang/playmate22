@@ -4,5 +4,7 @@
   "navigationBarTextStyle": "black",
   "enablePullDownRefresh": true,
   "backgroundColor": "#FAF9F2",
-  "usingComponents": {}
+  "usingComponents": {
+    "vip-modal": "/components/vip-modal/vip-modal"
+  }
 }

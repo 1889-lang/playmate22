@@ -26,7 +26,7 @@
       <el-table-column prop="userId" label="所属用户" min-width="200" show-overflow-tooltip />
       <el-table-column label="微信 openid" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
-          <span v-if="row.userOpenId">{{ row.userOpenId }}</span>
+          <span v-if="row.userOpenId" :title="'关联用户 ' + row.userId">{{ maskOpenId(row.userOpenId) }}</span>
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
@@ -69,6 +69,7 @@
 import { onMounted } from 'vue';
 import ApiStateAlert from '@/components/ApiStateAlert.vue';
 import { listBabies } from '@/api/modules';
+import { maskOpenId } from '@/utils/format';
 import { usePagedList } from '@/composables/usePagedList';
 
 const { rows, total, page, pageSize, state, message, query, load, search, reset, changePage } =

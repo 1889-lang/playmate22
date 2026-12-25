@@ -8,6 +8,16 @@ export function formatDateTime(value: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/**
+ * 微信 openid 脱敏展示：保留前 6 后 4，中间固定打码。
+ * 用于后台列表核对身份，避免完整个人信息直接暴露；短于 12 位时只保留首 1 位。
+ */
+export function maskOpenId(value: string | null | undefined): string {
+  if (!value) return '—';
+  if (value.length <= 12) return value.slice(0, 1) + '****';
+  return `${value.slice(0, 6)}****${value.slice(-4)}`;
+}
+
 /** 反馈类型：与后端 FeedbackType 枚举一一对应 */
 export function feedbackTypeLabel(type: string): string {
   const map: Record<string, string> = {

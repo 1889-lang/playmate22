@@ -4,11 +4,12 @@ import { getPrisma } from '../../lib/prisma.js';
 import { AppError, ValidationError } from '../../lib/errors.js';
 import { listQuerySchema, parsePagination } from '../../lib/pagination.js';
 import type { UserJwtPayload } from '../../plugins/auth.js';
-import { registerCheckInForInvite, type InviteTxClient } from '../../lib/invite.js';
 import { getInviteOps, type InviteOps, type RawSqlClient } from '../../lib/invite-data.js';
+import { checkActivityAccess } from '../../lib/activity-pricing.js';
 import {
   ACTIVITY_SESSION_TTL_MS,
   minEngagementSecondsForDuration,
+  minutesFromElapsedSeconds,
   newActivityRecordId,
   newActivitySessionId,
 } from '../../lib/activity-session.js';
@@ -31,6 +32,8 @@ interface RecordBody {
   legacyId?: string | null;
   /** 服务端签发的活动参与凭证（P1）：带上才可能被判定为「有效游戏使用」 */
   sessionId?: string | null;
+  /** 客户端本次计时秒数：仅用于把服务端推算结果收敛到「真实停留」以内，不能放大 */
+  elapsedSeconds?: number | null;
 }
 
 /** 小程序打卡记录返回字段：不含 userId（用户只能看到自己的数据） */
@@ -64,7 +67,8 @@ const FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
  *   - 不改写历史数据：activityTitle 原样保存；activityId 关联不到时写 null 而不是伪造
  *   - 不提供删除/修改接口（后端当前无该能力，管理后台也只有只读列表）
  *   - P1：带 sessionId 的打卡才可能被判定 verified（有效游戏使用）；不带凭证的记录
- *     仍然可以正常写入（游客历史迁移、旧版本客户端），但永远不计入邀请进度
+ *     仍然可以正常写入（游客历史迁移、旧版本客户端）。邀请奖励自 2026-11-20 起改为
+ *     绑定成功即发，与打卡/凭证无关
  */
 export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
   /** 活动凭证 / 发奖任务的 SQL 访问层（生成物未含这两张表的委托） */
@@ -76,7 +80,7 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
    *   - 同一用户同一活动已有未消费、未过期的凭证时直接复用，避免凭证堆积
    *   - 最短有效停留由活动自身 duration 下限推导（见 lib/activity-session.ts）
    */
-  app.post<{ Body: { activityId?: string } }>(
+  app.post<{ Body: { activityId?: string; fresh?: boolean } }>(
     '/activity-sessions',
     {
       preHandler: [app.authenticateUser],
@@ -87,6 +91,11 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
           required: ['activityId'],
           properties: {
             activityId: { type: 'string', minLength: 1, maxLength: 16 },
+            /**
+             * true = 用户真正点击「开始陪伴」，必须签发全新凭证。
+             * 不传则沿用旧行为（复用未消费凭证），兼容旧版本客户端。
+             */
+            fresh: { type: 'boolean' },
           },
         },
       },
@@ -107,18 +116,29 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError(403, 'ACTIVITY_NOT_AVAILABLE', '活动未通过安全审核，暂不能参与');
       }
 
+      // 收费权限：与详情接口共用同一套判定（免费 / 会员专享 / 付费主题）
+      // 直接调用本接口也无法绕过：非会员拿不到 vip 活动的凭证
+      const access = await checkActivityAccess(prisma, userId, activity.id, activity.reviewStatus);
+      if (!access.allowed && access.code) {
+        throw new AppError(403, access.code, access.message);
+      }
+
       const ops = inviteOps();
       const now = new Date();
-      const existing = await ops.session.findOpen(userId, activity.id, now);
-      if (existing) {
-        return {
-          sessionId: existing.id,
-          activityId: existing.activityId,
-          startedAt: existing.startedAt,
-          expiresAt: existing.expiresAt,
-          minSeconds: existing.minSeconds,
-          reused: true,
-        };
+      // 开始陪伴：不复用旧凭证。旧凭证的 startedAt 是「上次打开」的时间，
+      // 复用它会把两次陪伴之间的间隔算进本次时长（实测出现 100 分钟的记录）。
+      if (request.body.fresh !== true) {
+        const existing = await ops.session.findOpen(userId, activity.id, now);
+        if (existing) {
+          return {
+            sessionId: existing.id,
+            activityId: existing.activityId,
+            startedAt: existing.startedAt,
+            expiresAt: existing.expiresAt,
+            minSeconds: existing.minSeconds,
+            reused: true,
+          };
+        }
       }
 
       const minSeconds = minEngagementSecondsForDuration(activity.duration);
@@ -201,6 +221,7 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
             playedAt: { type: ['string', 'null'], maxLength: 32 },
             legacyId: { type: ['string', 'null'], maxLength: 64 },
             sessionId: { type: ['string', 'null'], maxLength: 48 },
+            elapsedSeconds: { type: ['integer', 'null'], minimum: 0, maximum: 7200 },
           },
         },
       },
@@ -218,10 +239,11 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
       if (body.playedAt) {
         const parsed = new Date(body.playedAt);
         if (Number.isNaN(parsed.getTime())) throw new ValidationError('playedAt 不是有效时间');
-        if (parsed.getTime() > Date.now() + FUTURE_TOLERANCE_MS) {
+        const now = Date.now();
+        if (parsed.getTime() > now + 24 * 60 * 60 * 1000) {
           throw new ValidationError('playedAt 不能晚于当前时间');
         }
-        playedAt = parsed;
+        playedAt = parsed.getTime() > now ? new Date(now) : parsed;
       }
 
       // 2) legacyId：可选的幂等键，格式受控，避免脏键污染唯一索引
@@ -279,16 +301,42 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
           throw new ValidationError('参与凭证与活动不匹配');
         }
 
-        // 服务端时钟为准：停留时长不由客户端上报，durationMinutes 由凭证推算
+        // 服务端时钟为准：停留时长不由客户端上报，durationMinutes 由凭证推算。
+        // 但凭证可能早于本次「开始陪伴」（历史版本会在浏览卡片时就签发），
+        // 因此再用客户端本次计时秒数做一次「只减不增」的收敛：
+        //   durationSeconds = min(服务端经过时间, 客户端计时)
+        // 客户端上报得再大也不会超过服务端经过时间，无法伪造超长记录。
         const nowMs = Date.now();
-        const elapsedSeconds = Math.max(0, Math.floor((nowMs - session.startedAt.getTime()) / 1000));
-        verified = elapsedSeconds >= session.minSeconds && nowMs <= session.expiresAt.getTime();
-        serverDurationMinutes = Math.max(1, Math.min(600, Math.round(elapsedSeconds / 60)));
+        const serverElapsed = Math.max(0, Math.floor((nowMs - session.startedAt.getTime()) / 1000));
+        const clientElapsed = typeof body.elapsedSeconds === 'number' && Number.isFinite(body.elapsedSeconds)
+          ? Math.max(0, Math.floor(body.elapsedSeconds))
+          : null;
+        const elapsedSeconds = clientElapsed === null
+          ? serverElapsed
+          : Math.min(serverElapsed, clientElapsed);
+        // 过期凭证：既不算「有效使用」，也不按时长折算——
+        // 超过 2 小时的间隔通常是用户上次打开后就没再操作，折算会写出虚假的 100/120 分钟
+        const expired = nowMs > session.expiresAt.getTime();
+        verified = !expired && elapsedSeconds >= session.minSeconds;
+        serverDurationMinutes = expired ? null : minutesFromElapsedSeconds(elapsedSeconds);
 
         const activity = await prisma.activity.findUnique({
           where: { id: session.activityId },
-          select: { id: true, title: true },
+          select: { id: true, title: true, reviewStatus: true },
         });
+        // 复核参与权限：凭证签发后活动可能改为会员专享或付费主题，
+        // 收费方式变化不能被「旧凭证」绕过
+        if (activity) {
+          const access = await checkActivityAccess(
+            prisma,
+            userId,
+            activity.id,
+            activity.reviewStatus,
+          );
+          if (!access.allowed && access.code) {
+            throw new AppError(403, access.code, access.message);
+          }
+        }
         verifiedActivityId = activity ? activity.id : null;
         verifiedTitle = activity ? activity.title : null;
 
@@ -311,8 +359,22 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
         const candidate = String(body.activityId);
         const found = await prisma.activity.findUnique({
           where: { id: candidate },
-          select: { id: true },
+          select: { id: true, reviewStatus: true },
         });
+        // 无凭证记录同样受收费权限约束：不能靠直接调接口给 vip/主题活动造打卡。
+        // 唯一例外是本地历史足迹迁移（带 legacyId）：那是既有数据的搬运，不是本次参与，
+        // 且 verified 恒为 false。邀请奖励已在绑定时发放，与此处凭证核验无关。
+        if (found && !legacyId) {
+          const access = await checkActivityAccess(
+            prisma,
+            userId,
+            found.id,
+            found.reviewStatus,
+          );
+          if (!access.allowed && access.code) {
+            throw new AppError(403, access.code, access.message);
+          }
+        }
         activityId = found ? found.id : null;
       }
 
@@ -323,7 +385,11 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
           activityId,
           // 带凭证时标题取库内真实活动标题，不接受客户端自拟标题
           activityTitle: verifiedTitle ? String(verifiedTitle).slice(0, 120) : title,
-          durationMinutes: serverDurationMinutes ?? body.durationMinutes ?? null,
+          // 带凭证时长度只认服务端推算（含 0 = 不足 1 分钟），不接受客户端自报；
+          // 凭证过期则记 null（未知时长），绝不写一个折算出来的大数字
+          durationMinutes: body.sessionId
+            ? serverDurationMinutes
+            : (body.durationMinutes ?? null),
           totalCount: body.totalCount ?? null,
           mood: body.mood ?? null,
           coverImage: body.coverImage ?? null,
@@ -333,16 +399,8 @@ export async function publicRecordRoutes(app: FastifyInstance): Promise<void> {
         select: RECORD_SELECT,
       });
 
-      // 邀请任务进度更新：只在记录真实写入后触发，且失败绝不影响打卡响应
-      try {
-        await registerCheckInForInvite(
-          getPrisma() as unknown as InviteTxClient,
-          userId,
-          record.playedAt,
-        );
-      } catch {
-        // 进度更新失败不回滚打卡（下次有效使用会重新统计并补齐天数）
-      }
+      // 邀请奖励已于绑定成功时立即发放（2026-11-20 最终规则），打卡不再触发邀请进度/发奖。
+      // 活动参与凭证（activity_sessions）仍照常核验，用于会员权益等其它用途，不受影响。
 
       return { record, duplicated: false, verified };
     },

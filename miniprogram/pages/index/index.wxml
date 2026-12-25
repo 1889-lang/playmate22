@@ -4,8 +4,108 @@
       <text class="app-title">玩伴日历</text>
       <text class="app-subtitle">今天，和宝宝一起发现世界的小美好</text>
     </view>
-    <view class="mode-pill" wx:if="{{!profile}}">
-      <text class="mode-pill-text">🌱 探索模式</text>
+    <!-- 有效会员专属小徽章：与会员卡片同源状态，点击回个人中心；非会员不渲染 -->
+    <view class="vip-badge" wx:if="{{hasMembership}}" bindtap="goToProfile">
+      <text class="vip-badge-text">♛ VIP</text>
+    </view>
+  </view>
+
+  <!-- 状态选玩法：入口与推荐结果在同一卡片内，避免状态按钮和结果区视觉脱节 -->
+  <view class="state-entry">
+    <view class="state-entry-head">
+      <text class="state-entry-title">此时此刻，宝宝想怎么玩？</text>
+      <text class="state-entry-subtitle">选一个现在的状态，看看适合今天的玩法</text>
+    </view>
+    <view class="state-panel">
+      <view class="state-tabs">
+        <block wx:for="{{stateTabs}}" wx:key="key">
+          <view
+            class="state-chip {{activeState === item.key && stateEntryOpen ? 'is-active' : ''}}"
+            catchtap="handleStateEntryTap"
+            data-state="{{item.key}}"
+            hover-class="state-chip-hover"
+            aria-role="button"
+            aria-label="{{item.label}}"
+          >
+            <view class="state-chip-top">
+              <text class="state-chip-icon">{{item.icon}}</text>
+              <text class="state-chip-check" wx:if="{{activeState === item.key && stateEntryOpen}}">✓</text>
+            </view>
+            <text class="state-chip-text">{{item.label}}</text>
+            <text class="state-chip-hint">{{item.hint}}</text>
+          </view>
+        </block>
+      </view>
+
+      <view class="state-result" wx:if="{{stateEntryOpen}}">
+        <view class="state-result-head">
+          <view class="state-result-heading">
+            <text class="state-result-title">{{activeStateLabel}}</text>
+            <text class="state-result-subtitle" wx:if="{{stateAgeLabel}}">{{stateAgeLabel}} · {{activeStateHint}}</text>
+            <text class="state-result-subtitle" wx:else>{{activeStateHint}}</text>
+          </view>
+          <view class="state-result-close" catchtap="handleCloseStateEntry" aria-role="button" aria-label="收起状态推荐">×</view>
+        </view>
+
+        <view class="state-loading" wx:if="{{stateSourceStatus === 'loading'}}">
+          <text class="state-loading-dot"></text>
+          <text>{{stateEmptyMessage}}</text>
+        </view>
+
+        <block wx:elif="{{stateRecommendations.length > 0}}">
+          <view class="state-result-list">
+            <block wx:for="{{stateRecommendations}}" wx:key="id">
+              <view class="state-card" catchtap="handleSelectActivity" data-id="{{item.id}}" hover-class="state-card-hover">
+                <view class="state-card-cover-box">
+                  <view class="state-cover-skeleton" wx:if="{{coverStates[item.id] !== 'ok'}}"></view>
+                  <view class="state-cover-fallback" wx:if="{{!item.coverImage || coverStates[item.id] === 'error'}}">
+                    <text class="state-cover-fallback-icon">🌿</text>
+                  </view>
+                  <image
+                    wx:if="{{item.coverImage}}"
+                    class="state-cover-image {{coverStates[item.id] === 'ok' ? 'is-loaded' : ''}}"
+                    src="{{item.coverImage}}"
+                    mode="aspectFill"
+                    lazy-load="{{true}}"
+                    binderror="handleCoverError"
+                    bindload="handleCoverLoad"
+                    data-id="{{item.id}}"
+                  />
+                </view>
+                <view class="state-card-body">
+                  <text class="state-card-title">{{item.cleanTitle}}</text>
+                  <view class="state-card-meta">
+                    <text class="state-card-tag">{{item.category}}</text>
+                    <text class="state-card-tag">⏱ {{item.duration}}</text>
+                  </view>
+                  <view class="state-card-reasons">
+                    <text class="state-reason" wx:for="{{item.reasons}}" wx:for-item="reason" wx:key="*this">{{reason}}</text>
+                  </view>
+                  <view class="state-card-brief" wx:if="{{item.hBriefPlay}}">
+                    <text class="state-brief-label">约 3 分钟交接卡</text>
+                    <text class="state-brief-text">{{item.hBriefPlay}}</text>
+                    <text class="state-brief-safety" wx:if="{{item.hSafety}}">安全提醒：{{item.hSafety}}</text>
+                  </view>
+                  <text class="state-card-more">查看完整玩法 ›</text>
+                </view>
+              </view>
+            </block>
+          </view>
+        </block>
+
+        <view class="state-empty" wx:else>
+          <text class="state-empty-icon">{{activeState === 'H' ? '🤝' : '🌿'}}</text>
+          <text class="state-empty-title">{{stateEmptyTitle || stateEmptyMessage}}</text>
+          <text class="state-empty-desc" wx:if="{{stateEmptyDesc}}">{{stateEmptyDesc}}</text>
+          <text class="state-empty-desc" wx:else>只展示已审核且明确免费的活动，不会用待审或收费未配置活动补位。</text>
+          <button
+            wx:if="{{stateEmptyAction}}"
+            class="state-empty-btn"
+            catchtap="handleStateEmptyAction"
+            size="mini"
+          >{{stateEmptyActionText}}</button>
+        </view>
+      </view>
     </view>
   </view>
 
@@ -37,17 +137,18 @@
         <view class="tag-pill">亲子互动</view>
         <view class="tag-pill">⏱ {{currentActivity.duration}}</view>
       </view>
-
-      <view class="start-btn-wrap">
-        <button class="start-play-btn" bindtap="handleStartPlay" data-id="{{currentActivity.id}}">
-          <text class="play-icon">▶</text>
-          <text class="btn-label">开始陪伴</text>
-        </button>
-      </view>
     </view>
   </view>
 
-  <view class="gallery-section">
+  <!-- 每日推荐空状态：没有符合条件的免费活动时不展示任何收费/未配置/未审核活动 -->
+  <view class="home-empty" wx:if="{{!currentActivity}}">
+    <text class="home-empty-icon">🌿</text>
+    <text class="home-empty-title">今天暂时没有推荐的免费活动</text>
+    <text class="home-empty-desc">先去活动宝库逛逛，发现更多亲子玩法</text>
+    <button class="home-empty-btn" bindtap="goToLibrary">去活动宝库</button>
+  </view>
+
+  <view class="gallery-section" wx:if="{{backupActivities.length > 0}}">
     <view class="gallery-header">
       <text class="gallery-title">今天还想玩什么？</text>
       <text class="more-link" bindtap="goToLibrary">更多玩法 ›</text>
@@ -79,14 +180,23 @@
   </view>
 
   <!-- 1. 玩法指引弹窗（截图1） -->
-  <activity-modal 
-    visible="{{isModalOpen}}" 
-    activity="{{selectedActivity}}" 
+  <activity-modal
+    visible="{{isModalOpen}}"
+    activity="{{selectedActivity}}"
     state="{{detailState}}"
     state-message="{{detailMessage}}"
     bind:close="handleCloseModal"
-    bind:finish="handleCompletePlay"
+    bind:record="handleRecordPlay"
     bind:retry="handleRetryDetail"
+    bind:unlock="openVipModal"
+  />
+
+  <!-- 1.1 统一会员购买弹窗（会员锁定玩法 → 开通会员） -->
+  <vip-modal
+    id="vipModal"
+    visible="{{isVipModalOpen}}"
+    bind:close="handleCloseVipModal"
+    bind:purchased="onVipPurchased"
   />
 
   <!-- 2. 完成陪伴打卡与拍立得一体弹窗（截图2） -->

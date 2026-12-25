@@ -252,8 +252,8 @@ async function onCreate(): Promise<void> {
     createVisible.value = false;
     resultVisible.value = true;
     void load();
-  } catch {
-    // ApiStateAlert/全局拦截已提示
+  } catch (err) {
+    ElMessage.error((err as Error)?.message || '生成兑换码失败，请稍后重试');
   } finally {
     creating.value = false;
   }
@@ -281,8 +281,8 @@ async function onDisable(row: { id: string; code: string }): Promise<void> {
     await disableRedeemCode(row.id);
     ElMessage.success('已作废');
     void load();
-  } catch {
-    // 全局拦截已提示
+  } catch (err) {
+    ElMessage.error((err as Error)?.message || '作废兑换码失败，请稍后重试');
   }
 }
 

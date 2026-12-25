@@ -4,8 +4,11 @@
     "pages/vault/vault",
     "pages/calendar/calendar",
     "pages/profile/profile",
-    "pages/membership/membership"
+    "pages/membership/membership",
+    "pages/agreement/agreement",
+    "pages/report/report"
   ],
+  "lazyCodeLoading": "requiredComponents",
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#FAF9F2",

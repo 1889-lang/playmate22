@@ -35,6 +35,57 @@
 .baby-meta {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.auth-pill {
+  flex-shrink: 0;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background-color: #EDF5EE;
+  border: 1rpx solid rgba(98, 173, 120, 0.32);
+  color: #3F8054;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.auth-pill.logged {
+  background-color: #F4F7F3;
+  border-color: rgba(98, 173, 120, 0.22);
+  color: #62AD78;
+  font-weight: 500;
+}
+.icon-copy-btn {
+  width: 64rpx;
+  height: 64rpx;
+  margin-right: -12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex-shrink: 0;
+}
+.icon-copy-btn:active {
+  opacity: 0.6;
+}
+/* 复制图标：两个品牌绿线框矩形叠放，前层用白色填充（与卡片同色）遮挡后层，形成"复制"语义 */
+.copy-rect-back,
+.copy-rect-front {
+  position: absolute;
+  width: 24rpx;
+  height: 24rpx;
+  border: 2rpx solid #62AD78;
+  border-radius: 4rpx;
+  box-sizing: border-box;
+}
+.copy-rect-back {
+  top: 16rpx;
+  left: 24rpx;
+}
+.copy-rect-front {
+  top: 24rpx;
+  left: 16rpx;
+  background-color: #FFFFFF;
 }
 .baby-title {
   font-size: 34rpx;
@@ -108,8 +159,53 @@
 
 /* 我的权益与主题资产卡 */
 .rights-card {
-  background: linear-gradient(180deg, #F4F9F1 0%, #FFFFFF 100%);
+  background: #FFFFFF;
   border: 1rpx solid rgba(98, 173, 120, 0.25);
+}
+/* 有效会员：仅覆盖现有会员卡片背景为柔和暖香槟金渐变，尺寸与结构不变 */
+.rights-card-vip {
+  background: linear-gradient(135deg, #FDF8EE 0%, #F6E9CE 100%);
+  border: 1rpx solid #E8D2A6;
+}
+.rights-card-vip .rights-badge {
+  color: #6E5028;
+}
+.rights-card-vip .rights-status {
+  color: #8C6530;
+}
+.rights-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.vip-tag {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #E8C784 0%, #D4AC5D 100%);
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+/* 标题下方的半透明奶白有效期胶囊条 */
+.rights-validity-bar {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin: -6rpx 0 20rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1rpx solid rgba(232, 210, 166, 0.55);
+}
+.rights-validity-dot {
+  font-size: 16rpx;
+  color: #62AD78;
+}
+.rights-validity-text {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #7D5E32;
 }
 .rights-top {
   display: flex;
@@ -130,7 +226,7 @@
 .rights-grid {
   display: flex;
   align-items: center;
-  background-color: #FFFFFF;
+  background-color: #F7FAF5;
   border-radius: 22rpx;
   padding: 20rpx 0;
   border: 1rpx solid #EDF4E9;
@@ -160,13 +256,34 @@
   margin-top: 18rpx;
   background-color: #EDF4E9;
   border-radius: 16rpx;
-  padding: 12rpx;
-  text-align: center;
+  padding: 12rpx 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+.banner-icon {
+  flex-shrink: 0;
+  width: 32rpx;
+  margin-right: 10rpx;
+  font-size: 24rpx;
+  line-height: 1;
+  text-align: left;
 }
 .banner-text {
+  flex: 1;
+  min-width: 0;
   font-size: 22rpx;
+  line-height: 1.4;
   color: #3F8054;
   font-weight: 600;
+  text-align: left;
+}
+.banner-arrow {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  font-size: 26rpx;
+  line-height: 1;
+  color: #3F8054;
 }
 
 /* 顾问支持与反馈卡 */
@@ -234,17 +351,27 @@
 }
 .mini-copy-btn {
   width: auto !important;
-  min-width: 116rpx !important;
-  height: 58rpx !important;
-  line-height: 58rpx !important;
+  min-width: 0 !important;
+  height: auto !important;
+  line-height: 1.4 !important;
   background-color: #62AD78 !important;
   color: #FFFFFF !important;
   font-size: 24rpx !important;
   font-weight: 600 !important;
-  border-radius: 29rpx !important;
-  padding: 0 28rpx !important;
+  border-radius: 999rpx !important;
+  padding: 8rpx 22rpx !important;
   margin: 0 !important;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center !important;
+}
+.copy-glyph {
+  font-size: 22rpx;
+  line-height: 1;
+  margin-right: 6rpx;
+  color: #FFFFFF;
 }
 .feedback-row {
   display: flex;
@@ -285,7 +412,6 @@
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
   background-color: rgba(30, 27, 25, 0.55);
-  backdrop-filter: blur(4px);
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -359,15 +485,35 @@
 }
 
 
-/* 独立标准化菜单卡 */
+/* 独立标准化菜单卡：账号 / 帮助反馈各自一张，间距 20rpx */
 .menu-card {
-  padding: 8rpx 32rpx;
+  padding: 20rpx 32rpx 12rpx;
+}
+.menu-group + .menu-group {
+  margin-top: 12rpx;
+  padding-top: 4rpx;
+  border-top: 1rpx solid #EDF4E9;
+}
+.menu-group-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #6E7F72;
+  padding: 12rpx 0 6rpx;
+}
+.menu-account-state {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #62AD78;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 12rpx;
 }
 .menu-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 28rpx 0;
+  min-height: 104rpx;
+  padding: 32rpx 0;
 }
 .menu-item:active {
   opacity: 0.7;
@@ -375,23 +521,44 @@
 .menu-left {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 18rpx;
+  flex: 1;
+  min-width: 0;
 }
-.menu-dot {
-  width: 12rpx;
-  height: 12rpx;
+/* 统一图标底托：44×44 圆形浅绿底，图标绿色居中 */
+.menu-icon {
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
+  background: rgba(98, 173, 120, 0.12);
+  color: #62AD78;
 }
-.menu-dot.green {
-  background-color: #62AD78;
-}
-.menu-dot.amber {
-  background-color: #D69E55;
+.icon-glyph {
+  font-size: 26rpx;
+  line-height: 1;
+  font-weight: 700;
+  color: #62AD78;
 }
 .menu-label {
-  font-size: 28rpx;
-  color: #45483F;
-  font-weight: 600;
+  font-size: 30rpx;
+  color: #3E4A3F;
+  font-weight: 700;
+  word-break: break-word;
+}
+.menu-item .arrow {
+  flex-shrink: 0;
+  margin-left: 12rpx;
+  font-size: 32rpx;
+  line-height: 1;
+  color: #A0A396;
+}
+.menu-toggle-state {
+  font-size: 26rpx;
+  color: #85877B;
 }
 .menu-divider {
   height: 1rpx;
@@ -413,10 +580,6 @@
   font-family: monospace;
   padding-left: 28rpx;
 }
-.menu-dot.teal {
-  background-color: #4A9082;
-}
-
 /* ---------- 邀请好友卡片（仅新增，不改既有样式） ---------- */
 .invite-card {
   display: block;
@@ -440,8 +603,17 @@
   line-height: 1.6;
 }
 
-/* 邀请卡：标题 / 说明 / 领取条件 分层，互不重叠 */
+/* 邀请卡：标题与规则入口左右分栏，口径与会员中心 .rights-top 一致 */
+.invite-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+/* 标题占满剩余宽度并可换行，窄屏下不与右侧入口重叠 */
 .invite-title {
+  flex: 1;
+  min-width: 0;
   display: block;
   font-size: 30rpx;
   font-weight: 600;
@@ -450,62 +622,163 @@
   word-break: break-word;
 }
 
-.invite-rule {
-  display: flex;
-  flex-direction: column;
-  margin-top: 18rpx;
-  padding: 16rpx 20rpx;
-  border-radius: 18rpx;
-  background: rgba(98, 173, 120, 0.08);
-  box-sizing: border-box;
-}
-
-.invite-rule-label {
-  display: block;
-  font-size: 22rpx;
-  font-weight: 600;
-  color: #3F8054;
-  margin-bottom: 6rpx;
-}
-
-.invite-rule-text {
-  display: block;
-  font-size: 23rpx;
-  color: #5C6B60;
-  line-height: 1.65;
-  word-break: break-word;
-}
-
+/* 入口固定在右上角，padding 扩大点击热区 */
 .invite-rules-toggle {
-  margin-top: 16rpx;
-  padding: 8rpx 0;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+  padding: 4rpx 0 14rpx 12rpx;
+}
+
+.invite-rules-toggle-hover .invite-rules-toggle-text {
+  opacity: 0.6;
 }
 
 .invite-rules-toggle-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #62AD78;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.invite-rules-body {
-  margin-top: 6rpx;
-  padding: 14rpx 18rpx;
-  border-radius: 16rpx;
-  background: rgba(0, 0, 0, 0.02);
+/* ---------- 统一信息弹窗（权益说明 / 邀请规则）：暖米白 + 大圆角 + 主色胶囊按钮 ---------- */
+.info-modal-mask {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(30, 27, 25, 0.55);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx 32rpx;
+  box-sizing: border-box;
+}
+.info-sheet {
+  width: 100%;
+  max-width: 650rpx;
+  max-height: 75vh;
+  background-color: #FAF8F2;
+  border-radius: 32rpx;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.info-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 34rpx 36rpx 20rpx;
+  flex-shrink: 0;
+}
+.info-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2E3A31;
+}
+.info-close {
+  font-size: 30rpx;
+  color: #8A948C;
+  padding: 8rpx 16rpx;
+}
+.info-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: 56vh;
+  padding: 0 36rpx;
+  box-sizing: border-box;
+}
+.info-footer {
+  flex-shrink: 0;
+  padding: 20rpx 36rpx 36rpx;
+}
+.info-confirm-btn {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 999rpx;
+  background-color: #62AD78;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  margin: 0;
+  padding: 0;
+}
+.info-confirm-btn::after {
+  border: none;
 }
 
-.invite-rules-line {
-  font-size: 22rpx;
-  color: #8A9186;
-  line-height: 1.6;
+/* 邀请规则：Flex 列表 + 小绿点，换行文字左边缘对齐 */
+.rule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  margin-bottom: 22rpx;
+}
+.rule-row:last-child {
+  margin-bottom: 8rpx;
+}
+.rule-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background-color: #62AD78;
+  flex-shrink: 0;
+  margin-top: 11rpx;
+}
+.rule-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  color: #5C665C;
+  line-height: 1.7;
   word-break: break-word;
+  text-align: left;
+}
+.rule-em {
+  color: #2E5A44;
+  font-weight: 700;
+}
+
+/* 权益说明：身份胶囊 + 分段说明 + 底部备注 */
+.identity-badge {
+  display: inline-block;
+  margin: 4rpx 0 24rpx;
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  background-color: rgba(98, 173, 120, 0.14);
+  color: #3F8054;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+.rights-sec {
+  margin-bottom: 22rpx;
+}
+.rights-sec-title {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2E3A31;
+  margin-bottom: 8rpx;
+}
+.rights-sec-text {
+  display: block;
+  font-size: 26rpx;
+  color: #5C665C;
+  line-height: 1.7;
+  word-break: break-word;
+  text-align: left;
+}
+.rights-footnote {
+  display: block;
+  font-size: 22rpx;
+  color: #8A948C;
+  line-height: 1.7;
+  word-break: break-word;
+  margin: 6rpx 0 4rpx;
 }
 
 .invite-share-btn {
-  margin-top: 20rpx;
+  margin-top: 24rpx;
   padding: 0;
   width: 100%;
   height: 88rpx;
@@ -527,108 +800,92 @@
   font-weight: 600;
 }
 
-.invite-stats {
-  margin-top: 20rpx;
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0;
+.highlight-num {
+  color: #3F8054;
 }
 
-/* 四项数据平铺一行，用细分隔线代替卡片堆叠，避免视觉噪音 */
-.invite-stat {
-  flex: 1;
+.footer-logout-box {
+  text-align: center;
+  margin-top: 28rpx;
+  padding-bottom: 12rpx;
+}
+.footer-logout-btn {
+  display: inline-block;
+  font-size: 24rpx;
+  color: #9DA195;
+  padding: 12rpx 32rpx;
+}
+.footer-logout-btn:active {
+  color: #62AD78;
+}
+
+/* ---------- 邀请新用户首次登录的宝宝档案引导（一次性、轻量、可跳过） ----------
+   z-index 低于月龄弹窗(1000)，保证在引导内点选月龄时弹窗正常盖在其上 */
+.guide-mask {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(30, 27, 25, 0.55);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx 32rpx;
+  box-sizing: border-box;
+}
+.guide-sheet {
+  width: 100%;
+  max-width: 650rpx;
+  background-color: #FAF8F2;
+  border-radius: 32rpx;
+  padding: 40rpx 36rpx 36rpx;
+  box-sizing: border-box;
+  box-shadow: 0 20rpx 60rpx rgba(46, 58, 49, 0.18);
+}
+.guide-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4rpx;
-  padding: 6rpx 0;
-  position: relative;
+  text-align: center;
+  margin-bottom: 32rpx;
 }
-
-.invite-stat + .invite-stat::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 12rpx;
-  bottom: 12rpx;
-  width: 1rpx;
-  background: rgba(98, 173, 120, 0.16);
+.guide-emoji {
+  font-size: 72rpx;
+  line-height: 1;
+  margin-bottom: 20rpx;
 }
-
-.invite-stat-num {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2E5A44;
-  line-height: 1.2;
+.guide-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2E3A31;
+  margin-bottom: 14rpx;
 }
-
-.invite-stat-label {
-  font-size: 20rpx;
-  color: #8A9186;
-  line-height: 1.2;
-}
-
-.invite-stats-text {
-  font-size: 22rpx;
-  color: #8A9186;
-}
-
-.invite-stats-text.muted {
-  color: #B0B7AC;
-}
-
-.invite-list {
-  margin-top: 16rpx;
-  border-top: 1rpx solid rgba(98, 173, 120, 0.16);
-  padding-top: 8rpx;
-}
-
-.invite-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16rpx 0;
-}
-
-.invite-friend {
+.guide-desc {
   font-size: 26rpx;
-  color: #4A4A44;
+  line-height: 1.6;
+  color: #7C847A;
 }
-
-.invite-progress {
+.guide-form {
+  background-color: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 8rpx 24rpx;
+  margin-bottom: 32rpx;
+}
+.guide-actions {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16rpx;
 }
-
-.invite-days {
-  font-size: 24rpx;
-  color: #C77B5A;
-  font-weight: 600;
+.guide-skip-btn {
+  width: 100%;
+  height: 72rpx;
+  line-height: 72rpx;
+  margin: 16rpx 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #8A948C;
+  font-size: 28rpx;
 }
-
-.invite-days.done {
-  color: #3F8054;
-}
-
-.invite-status {
-  font-size: 22rpx;
-  color: #8A9186;
-}
-
-.invite-status.done {
-  color: #3F8054;
-}
-
-.invite-status.expired {
-  color: #B0B7AC;
-}
-
-.invite-status.ongoing {
-  color: #C77B5A;
-}
-
-.highlight-num {
-  color: #3F8054;
+.guide-skip-btn::after {
+  border: none;
 }

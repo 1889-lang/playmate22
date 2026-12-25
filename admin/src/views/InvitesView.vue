@@ -3,8 +3,8 @@
     <div class="page-header">
       <h2>邀请记录</h2>
       <span class="hint">
-        只读：邀请关系与奖励由服务端打卡链路自动触发。邀请人与被邀请人各得 7 天；
-        邀请人受每月 3 次额度限制，被邀请人的 7 天不受该额度影响
+        只读：好友成功注册并完成邀请绑定后立即发奖，邀请人与被邀请人双方各得 3 天会员，无打卡门槛；
+        邀请奖励不设每月次数上限，「已跳过」仅来自历史遗留记录
       </span>
     </div>
 
@@ -55,14 +55,14 @@
           <span>{{ formatDateTime(row.boundAt) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="任务截止" width="165">
+      <el-table-column label="任务截止(历史)" width="165">
         <template #default="{ row }">
           <span>{{ formatDateTime(row.deadlineAt) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="打卡进度" width="100" align="center">
+      <el-table-column label="奖励天数" width="100" align="center">
         <template #default="{ row }">
-          <span>{{ row.validDaysCount }}/3</span>
+          <span>3 天</span>
         </template>
       </el-table-column>
       <el-table-column label="任务状态" width="95" align="center">
@@ -76,7 +76,7 @@
         <template #default="{ row }">
           <span v-if="row.status !== 'completed'">—</span>
           <span v-else-if="row.inviterRewarded && row.inviteeRewarded" class="reward-ok">
-            双方各得 7 天
+            双方各得 3 天
           </span>
           <span v-else-if="row.inviteeRewarded && !row.inviterRewarded" class="reward-skip">
             新人已发；邀请人未发（{{ skipReasonText(row.inviterSkipReason) }}）
@@ -258,7 +258,8 @@ function changeRewardPage(next: number): void {
 }
 
 function skipReasonText(reason: string | null): string {
-  if (reason === 'monthly_limit') return '本月邀请奖励已达 3 次上限';
+  // 历史遗留原因：2026-11-18 起已取消每月 3 次上限，新记录不再产生
+  if (reason === 'monthly_limit') return '历史：旧规则月度上限（已取消）';
   return reason || '未知原因';
 }
 

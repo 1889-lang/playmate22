@@ -1,0 +1,90 @@
+<view class="vip-body">
+  <!-- 权益说明（仅三项，"已上架主题"为过期文案已删除） -->
+  <view class="vip-benefits">
+    <view class="vip-benefit" wx:for="{{benefits}}" wx:key="*this">
+      <text class="vip-benefit-dot">✓</text>
+      <text class="vip-benefit-text">{{item}}</text>
+    </view>
+  </view>
+
+  <view class="vip-loading" wx:if="{{loading}}">正在加载商品…</view>
+
+  <view class="vip-error" wx:elif="{{loadError}}">
+    <text class="vip-error-text">{{loadError}}</text>
+    <view class="vip-retry" catchtap="reload">重新加载</view>
+  </view>
+
+  <!-- 商品三档横向并排（周/月/年，服务端顺序 + 前端稳定排序兜底） -->
+  <view class="vip-products" wx:else>
+    <view
+      class="vip-product {{selectedId === item.productId ? 'active' : ''}}"
+      wx:for="{{products}}"
+      wx:key="productId"
+      data-id="{{item.productId}}"
+      bindtap="selectProduct"
+    >
+      <text class="vip-product-tag" wx:if="{{item.tag}}">{{item.tag}}</text>
+      <text class="vip-product-name">{{item.name}}</text>
+      <view class="vip-product-price">
+        <text class="vip-price-symbol">¥</text>
+        <text class="vip-price-value">{{item.priceText}}</text>
+      </view>
+      <text class="vip-product-days">有效期 {{item.daysText}}</text>
+      <!-- 每日价格说明：三卡统一渲染并预留等高区域，周卡/月卡留空（不编造文案） -->
+      <text class="vip-product-perday">{{item.perDay}}</text>
+    </view>
+  </view>
+
+  <!-- 内部体验商品（仅测试白名单账号可见，普通用户不渲染） -->
+  <view class="vip-test-block" wx:if="{{!loading && isTestBuyer && testProduct}}">
+    <view class="vip-section-head">
+      <text class="vip-section-title">内部测试</text>
+      <text class="vip-section-tip">仅测试账号可见</text>
+    </view>
+    <view class="vip-test-card">
+      <view class="vip-product-main">
+        <view class="vip-product-name-row">
+          <text class="vip-product-name">{{testProduct.name}}</text>
+          <text class="vip-test-tag">测试</text>
+        </view>
+        <text class="vip-product-days">有效期 {{testProduct.daysText}}</text>
+      </view>
+      <view class="vip-product-price">
+        <text class="vip-price-symbol">¥</text>
+        <text class="vip-price-value">{{testProduct.priceText}}</text>
+      </view>
+      <view class="vip-test-buy" catchtap="onTestBuyTap">{{paying && payingId === testProduct.productId ? '支付中…' : '测试购买'}}</view>
+    </view>
+    <text class="vip-test-note">现网真实支付联调入口，价格与时长由服务端决定</text>
+  </view>
+
+  <!-- 协议同意：默认未勾选，用户必须显式勾选后才能登录/下单；两份协议可直接点开阅读 -->
+  <view class="vip-agree-row" bindtap="toggleAgree">
+    <view class="vip-agree-box {{agreed ? 'checked' : ''}}">
+      <text wx:if="{{agreed}}" class="vip-agree-check">✓</text>
+    </view>
+    <view class="vip-agree-text">
+      <text>我已阅读并同意</text>
+      <text class="vip-agree-link" data-type="service" catchtap="openAgreement">《用户服务协议》</text>
+      <text>和</text>
+      <text class="vip-agree-link" data-type="privacy" catchtap="openAgreement">《隐私政策》</text>
+    </view>
+  </view>
+
+  <!-- 支付结果提示 -->
+  <view class="vip-hint {{hintType}}" wx:if="{{hint}}">
+    <text>{{hint}}</text>
+  </view>
+
+  <!-- 主按钮：按服务端会员状态区分「立即开通 / 立即续费」（防连点：paying 状态禁点） -->
+  <view class="vip-main-wrap">
+    <view
+      class="vip-buy-btn {{paying || loading ? 'disabled' : ''}}"
+      bindtap="onBuyTap"
+    >
+      {{paying ? '支付中…' : (buyActionText || '请稍候…')}}
+    </view>
+    <!-- 底部合规说明：按会员状态区分，不再重复「顺延」文案 -->
+    <text class="vip-note" wx:if="{{bottomNote}}">{{bottomNote}}</text>
+  </view>
+</view>

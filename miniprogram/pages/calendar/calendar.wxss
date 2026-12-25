@@ -219,6 +219,35 @@
   color: #85877B;
 }
 
+/* 成长小报入口（P1）：与「共 N 次」同行，放在左区，不遮挡 120×120rpx 缩略图 */
+.entry-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+/* 透明点击热区：视觉高 34rpx，上下各 27rpx padding 把热区扩到 88rpx（=44px）；
+   负 margin 抵消纵向撑高，左区总高 30+10+34=74rpx < 缩略图 120rpx，卡片高度不变 */
+.report-chip-hit {
+  display: inline-flex;
+  align-items: center;
+  padding: 27rpx 6rpx;
+  margin: -27rpx -6rpx;
+}
+
+.report-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 34rpx;
+  line-height: 34rpx;
+  padding: 0 14rpx;
+  border-radius: 999rpx;
+  background-color: #F2F7F1;
+  color: #4D7C5F;
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+
 .entry-right-thumb {
   display: flex;
   align-items: center;

@@ -1,0 +1,12 @@
+<view class="agreement-page">
+  <view class="agreement-head">
+    <text class="agreement-title">{{title}}</text>
+    <text class="agreement-subtitle">请仔细阅读并充分理解全部条款</text>
+  </view>
+  <view class="agreement-card">
+    <rich-text nodes="{{html}}" />
+  </view>
+  <view class="agreement-footer">
+    <text class="agreement-footer-text">客服微信：HiChengchen01</text>
+  </view>
+</view>

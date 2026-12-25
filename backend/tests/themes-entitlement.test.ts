@@ -29,9 +29,10 @@ const T_A = { id: 'theme-a', isPaid: true, status: 'published' };
 const T_B = { id: 'theme-b', isPaid: true, status: 'published' };
 const T_OFF = { id: 'theme-off', isPaid: true, status: 'offline' };
 
-const ACT_FREE = { id: 'act-free', reviewStatus: 'approved', title: '免费活动' };
-const ACT_PAID = { id: 'act-paid', reviewStatus: 'approved', title: '付费活动' };
-const ACT_PENDING = { id: 'act-pending', reviewStatus: 'pending_safety_audit', title: '待审活动' };
+const ACT_FREE = { id: 'act-free', reviewStatus: 'approved', title: '免费活动', pricingType: 'free' };
+// 新规则：付费主题活动必须单独购买主题，会员不自动解锁
+const ACT_PAID = { id: 'act-paid', reviewStatus: 'approved', title: '付费活动', pricingType: 'theme', pricingThemeId: 'theme-a' };
+const ACT_PENDING = { id: 'act-pending', reviewStatus: 'pending_safety_audit', title: '待审活动', pricingType: 'vip' };
 
 /** 活动完整内容里受保护字样的判定依据 */
 const PROTECTED_FIELDS = ['steps', 'materials', 'parentPrompt', 'observationTips', 'alternativePlay', 'safetyReminder', 'stopCondition', 'prerequisite', 'source'];
@@ -360,6 +361,8 @@ test('18. 无效令牌访问主题接口 401（不静默降级为游客）', asy
 const FULL_PAID_ACTIVITY = {
   id: 'act-paid', reviewStatus: 'approved', title: '付费活动', steps: [{ stepNumber: 1, title: 's' }],
   materials: ['积木'], auditReason: null, isVip: true,
+  // 新规则：收费类型明确为付费主题（主题未配置/已下架时由路由兜底 404）
+  pricingType: 'theme', pricingThemeId: 'theme-a',
 };
 
 function paidActivityFixture(): Parameters<typeof fakePrisma>[0] {
@@ -391,14 +394,14 @@ test('20. 登录用户访问免费活动详情成功', async () => {
   });
 });
 
-test('21. 未登录访问付费活动详情 403 ENTITLEMENT_REQUIRED', async () => {
+test('21. 未登录访问付费主题活动详情 403 THEME_PURCHASE_REQUIRED', async () => {
   __setPrismaForTest(fakePrisma(paidActivityFixture()));
   resetActivityQueryLog();
   await withApp(async (app) => {
     const res = await app.inject({ method: 'GET', url: '/api/public/activities/act-paid' });
     assert.equal(res.statusCode, 403);
     const body = res.json() as { code: string };
-    assert.equal(body.code, 'ENTITLEMENT_REQUIRED');
+    assert.equal(body.code, 'THEME_PURCHASE_REQUIRED');
     assert.equal(res.body.includes('steps'), false);
     assert.equal(res.body.includes('materials'), false);
     // 安全约束：未解锁时完整内容查询必须一次都没有发生
@@ -412,24 +415,19 @@ test('22. 已登录但无权益访问付费活动详情 403', async () => {
   await withApp(async (app) => {
     const res = await app.inject({ method: 'GET', url: '/api/public/activities/act-paid', headers: auth(userToken(app)) });
     assert.equal(res.statusCode, 403);
-    assert.equal((res.json() as { code: string }).code, 'ENTITLEMENT_REQUIRED');
+    assert.equal((res.json() as { code: string }).code, 'THEME_PURCHASE_REQUIRED');
     assert.equal(fullContentQueryCount(), 0, '无权益用户不得触发完整内容查询');
   });
 });
 
-test('23. 有效会员访问付费活动详情成功，且不含审计字段', async () => {
+test('23. 有效会员访问付费主题活动仍被拒绝（会员不自动解锁主题）', async () => {
   __setPrismaForTest(fakePrisma({ ...paidActivityFixture(), entitlements: [member()] }));
   resetActivityQueryLog();
   await withApp(async (app) => {
     const res = await app.inject({ method: 'GET', url: '/api/public/activities/act-paid', headers: auth(userToken(app)) });
-    assert.equal(res.statusCode, 200);
-    const body = res.json() as { activity: Record<string, unknown> };
-    assert.equal(body.activity.id, 'act-paid');
-    assert.equal(Array.isArray(body.activity.steps), true);
-    assert.equal('auditReason' in body.activity, false, '不得返回 auditReason');
-    assert.equal('isReviewed' in body.activity, false, '不得返回 isReviewed');
-    assert.equal('reviewStatus' in body.activity, false, '不得返回 reviewStatus');
-    assert.equal(fullContentQueryCount(), 1, '会员放行后完整内容查询恰好一次');
+    assert.equal(res.statusCode, 403, '会员身份不能替代主题购买');
+    assert.equal((res.json() as { code: string }).code, 'THEME_PURCHASE_REQUIRED');
+    assert.equal(fullContentQueryCount(), 0, '会员未购主题不得触发完整内容查询');
   });
 });
 
@@ -546,7 +544,7 @@ test('32. 只关联 offline 主题的活动不可通过公开接口访问（404�
   });
 });
 
-test('33. 活动同时关联免费与付费主题：免费主题放行', async () => {
+test('33. 收费类型是唯一参与依据：关联免费主题不再放行付费主题活动', async () => {
   __setPrismaForTest(fakePrisma({
     themes: [T_FREE, T_A],
     links: [
@@ -556,7 +554,9 @@ test('33. 活动同时关联免费与付费主题：免费主题放行', async (
     activityById: { 'act-paid': FULL_PAID_ACTIVITY },
   }));
   await withApp(async (app) => {
-    const res = await app.inject({ method: 'GET', url: '/api/public/activities/act-paid' });
-    assert.equal(res.statusCode, 200);
+    // 游客：pricingType=theme → 403（旧逻辑会因关联了免费主题而放行，已废弃）
+    const guest = await app.inject({ method: 'GET', url: '/api/public/activities/act-paid' });
+    assert.equal(guest.statusCode, 403);
+    assert.equal((guest.json() as { code: string }).code, 'THEME_PURCHASE_REQUIRED');
   });
 });

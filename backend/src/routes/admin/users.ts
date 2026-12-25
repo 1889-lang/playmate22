@@ -42,7 +42,8 @@ export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip,
           take,
-          select: { id: true, openId: true, unionId: true, status: true, createdAt: true },
+          // 不返回 unionId：后台列表未使用，属于不必要的跨应用身份标识（PII 最小化）
+          select: { id: true, openId: true, status: true, createdAt: true },
         }),
         prisma.user.count({ where }),
       ]);

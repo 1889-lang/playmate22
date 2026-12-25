@@ -1,42 +1,40 @@
 /**
  * 邀请好友奖励（业务核心）
  *
- * 业务规则（产品定稿，勿擅自更改）：
- *   - 新人注册后 7 天内「连续 3 个自然日」有效使用活动 → 邀请人得 7 天会员
- *   - 「7 天」= 新人注册时间（users.created_at）起 7×24 小时窗口；
- *     与绑定时间无关：临近窗口末尾绑定则剩余时间相应缩短，窗口已过不允许绑定
- *   - 连续口径（2026-11-13 修正，见 P4）：以最近一个有效使用日为终点向前数连续天数；
- *     中间断一天即归零，从新的有效使用日重新累计。同一自然日多次只计 1 天（Asia/Shanghai）
- *   - 有效使用只认服务端签发的参与凭证（activity_sessions.verified），
- *     不再统计 activity_records —— 打卡记录可以被纯 API 构造，不能作为有效使用证据
- *   - 双方各得 7 天（2026-11-16 补齐）：邀请人 + 被邀请人各发放 7 天会员。
- *     此前实现只发邀请人（P5），但小程序与后台文案一直承诺「双方各得」，
- *     属于 UI 承诺与后端行为不一致的缺陷，本次按产品规则修正为双方发放。
- *     被邀请人的发放不受邀请人月度额度影响（额度只约束邀请人刷量）
- *   - 新人资格：从未绑定过邀请关系（inviteeId 全局唯一）+ 无任何打卡记录 + 非自我邀请；
- *     不设"注册时长"门槛（2026-11-12 修正：原 72 小时限制未经产品确认，已移除）
- *   - 邀请人每个自然月（北京时间）最多 3 次邀请奖励；达到上限后不发放，
- *     并在邀请记录上记 inviterSkipReason='monthly_limit'。额度只统计 role='inviter' 流水
- *   - 会员发放：无有效会员从当前时间起算；已有会员从原到期时间顺延 7 天，
+ * 业务规则（2026-11-20 最终定稿，覆盖此前所有 3 天/2 天打卡方案）：
+ *   - 好友通过邀请关系「成功注册且邀请关系有效绑定」后立即发奖：
+ *     邀请人与被邀请人各得 3 天会员。不设任何打卡门槛——不要求 3/2 个自然日打卡、
+ *     不要求连续、不要求被邀请人先完成活动或先完善宝宝档案。
+ *   - 绑定成功即视为「注册成功 + 关系有效绑定」：bind 接口有 authenticateUser 前置
+ *     （已注册且账号 active），并校验邀请码有效、非自我邀请、inviteeId 全局唯一未绑定。
+ *     仅点击邀请链接不会绑定、不会发奖。
+ *   - 邀请人奖励不设每月次数上限；每个有效邀请关系只发一次（下方幂等约束）。
+ *   - 会员发放：无有效会员从当前时间起算；已有会员从原到期时间顺延 3 天，
  *     绝不覆盖或缩短原期限（每次发放新增一条 membership 权益行，
- *     startsAt = max(now, 现有最晚到期)，既有权益行一律不修改）
+ *     startsAt = max(now, 现有最晚到期)，既有权益行一律不修改）。
  *   - 发放可靠性（P6）：任务完成与发奖拆成两步——先提交「任务完成 + 待发奖任务」，
- *     再在独立事务里发奖；发奖失败只标记任务 failed 并按退避重试，绝不静默丢失
- *   - 权益来源记录在 vip_grant_logs，(relatedRecordId, userId) 唯一防重复发奖
+ *     再在独立事务里发奖；发奖失败只标记任务 failed 并按退避重试，绝不静默丢失。
+ *   - 幂等：权益来源记录在 vip_grant_logs，(relatedRecordId, userId) 唯一；
+ *     pending→completed 的原子抢占保证同一邀请关系只触发一次发奖。
+ *
+ * 历史说明：文件内保留 registerCheckInForInvite / INVITE_REQUIRED_DAYS / 自然日工具等
+ * 旧打卡口径函数，仅供历史数据与既有测试兼容；新发奖链路不再调用，它们不产生任何奖励。
  */
 
 import { randomBytes } from 'node:crypto';
 import { getInviteOps } from './invite-data.js';
 
 /** 常量（产品规则） */
+/** @deprecated 旧打卡窗口长度，新规则不再按窗口发奖，仅为兼容历史数据与测试保留 */
 export const INVITE_TASK_DAYS = 7;
+/** @deprecated 旧打卡达标天数，新规则无打卡门槛，仅为兼容历史数据与测试保留 */
 export const INVITE_REQUIRED_DAYS = 3;
-export const INVITE_REWARD_DAYS = 7;
-export const INVITE_MONTHLY_LIMIT = 3;
+/** 邀请成功（注册且绑定）后双方各得的会员天数：3 天 */
+export const INVITE_REWARD_DAYS = 3;
 /** 邀请任务窗口长度：从新人注册时间起算 7×24 小时 */
 export const INVITE_WINDOW_MS = INVITE_TASK_DAYS * 24 * 60 * 60 * 1000;
 
-/** 邀请流水的发放角色：区分邀请人奖励与被邀请人奖励（月度额度只算 inviter） */
+/** 邀请流水的发放角色：区分邀请人奖励与被邀请人奖励（仅用于统计与文案） */
 export type InviteGrantRole = 'inviter' | 'invitee';
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -126,27 +124,26 @@ export function shanghaiMonthRange(now: Date): { start: Date; end: Date } {
 }
 
 /**
- * 连续有效使用天数（P4 口径）：以「最近一个有效使用日」为终点向前数。
+ * 不同自然日计数（P4 口径，2026-11-18 修正）：统计窗口内已验证凭证覆盖的去重自然日数。
+ * 不要求连续：周一/周三/周五各一次也计 3 天并达标。
  *
- *   ['2026-11-01','2026-11-02','2026-11-03'] → 3（达标）
- *   ['2026-11-01','2026-11-02','2026-11-04'] → 1（断了，从 04 重新算）
- *   ['2026-11-01','2026-11-03','2026-11-04','2026-11-05'] → 3（05 当刻达标）
+ *   ['2026-11-01','2026-11-02','2026-11-03'] → 3
+ *   ['2026-11-01','2026-11-02','2026-11-04'] → 3（不连续也算）
+ *   ['2026-11-01','2026-11-03','2026-11-05'] → 3（达标）
+ *   ['2026-11-01','2026-11-01','2026-11-02'] → 2（同日去重）
  *
- * 传进来的日期键必须已按北京自然日归并（一天一条），本函数只做连续性判定。
+ * 传进来的日期键必须已按北京自然日归并（listVerifiedDays 用 GROUP BY day + 北京时间偏移），
+ * 本函数只做去重计数，不用 STARTED_AT 的连续性，也不信任任何客户端日期。
+ */
+export function countDistinctDays(dayKeys: string[]): number {
+  return new Set(dayKeys).size;
+}
+
+/**
+ * @deprecated 旧「连续自然日」口径，现已停用。仅为兼容历史导入保留，业务请改用 countDistinctDays。
  */
 export function consecutiveDayStreak(dayKeys: string[]): number {
-  const days = Array.from(new Set(dayKeys)).sort();
-  if (days.length === 0) return 0;
-
-  let streak = 1;
-  for (let i = days.length - 1; i > 0; i -= 1) {
-    const cur = Date.parse(`${days[i]}T00:00:00.000Z`);
-    const prev = Date.parse(`${days[i - 1]}T00:00:00.000Z`);
-    if (Number.isNaN(cur) || Number.isNaN(prev)) break;
-    if (cur - prev !== DAY_MS) break;
-    streak += 1;
-  }
-  return streak;
+  return countDistinctDays(dayKeys);
 }
 
 /** 发奖失败后的退避间隔：1 分钟 → 5 分钟 → 15 分钟 → 1 小时 → 之后每 6 小时 */
@@ -277,8 +274,8 @@ export interface CheckInTriggerResult {
  * 有效游戏使用后的进度更新入口（由 POST /records 成功创建且凭证已验证后调用）：
  *   - 找到该用户作为新人的 pending 邀请任务
  *   - 使用时间超过任务截止 → 任务过期（进度封存）
- *   - 统计 [boundAt, deadlineAt] 内「已验证参与凭证」的北京自然日，再算连续天数
- *   - 连续满 3 天 → 事务内抢占完成 + 入队发奖任务（并发安全）
+ *   - 统计 [boundAt, deadlineAt] 内「已验证参与凭证」的北京自然日，取不同自然日总数
+ *   - 满 3 个不同自然日 → 事务内抢占完成 + 入队发奖任务（并发安全）
  */
 export async function registerCheckInForInvite(
   db: InviteTxClient,
@@ -306,7 +303,8 @@ export async function registerCheckInForInvite(
     invite.boundAt as Date,
     invite.deadlineAt as Date,
   );
-  const validDaysCount = consecutiveDayStreak(days);
+  // 不同自然日计数（不要求连续）：同日多次已由 listVerifiedDays 的 GROUP BY day 去重
+  const validDaysCount = countDistinctDays(days);
 
   if (validDaysCount < INVITE_REQUIRED_DAYS) {
     if (validDaysCount !== (invite.validDaysCount as number)) {
@@ -327,23 +325,23 @@ export async function registerCheckInForInvite(
  *
  * 为什么必须锁：额度判定是「统计当月已发次数 → 决定是否发放」的读后写逻辑。
  * MySQL 默认 REPEATABLE READ 下两个不同好友并发达标时会各自读到旧计数，双双发放，
- * 使邀请人当月发出 4 次奖励。SELECT ... FOR UPDATE 让同一邀请人的发奖事务串行化：
- * 后到的事务阻塞到前一个事务提交，随后读到已提交的最新计数，超发窗口被消除。
+ * 使同一条邀请被并发发放两次。SELECT ... FOR UPDATE 让同一邀请人的发奖事务串行化：
+ * 后到的事务阻塞到前一个事务提交，随后读到已提交的流水，重复发放窗口被消除。
  *
- * 锁的是邀请人（不是被邀请人）：并发冲突的根源是同一个邀请人的月度额度。
+ * 锁的是邀请人（不是被邀请人）：并发冲突的根源是同一个邀请人名下的多条邀请。
  */
 export async function lockInviterRow(tx: InviteTxClient, inviterId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM users WHERE id = ${inviterId} FOR UPDATE`;
 }
 
 export interface InviteRewardOutcome {
-  /** 邀请人是否获得 7 天会员（受月度额度约束） */
+  /** 邀请人是否获得 3 天会员 */
   rewarded: boolean;
-  /** 被邀请人是否获得 7 天会员（与邀请人额度无关） */
+  /** 被邀请人是否获得 3 天会员 */
   inviteeRewarded?: boolean;
   /** 任务已完成但发奖未成功（失败待补偿重试） */
   deferred: boolean;
-  /** 按规则不发放的原因（如 monthly_limit） */
+  /** 历史原因字段：新逻辑不再产生（保留以兼容历史数据） */
   skipReason?: string;
   /** 失败原因（仅 deferred 为 true 时有值） */
   error?: string;
@@ -389,12 +387,28 @@ export async function completeInviteAndReward(
 }
 
 /**
+ * 绑定成功即发奖（2026-11-20 最终规则唯一入口）。
+ *
+ * 触发时机：POST /api/public/invite/bind 成功创建邀请关系之后立即调用。
+ * 该接口已有 authenticateUser（被邀请人已注册且 active）+ 邀请码/非自我/唯一绑定校验，
+ * 因此进入本函数即代表「成功注册 + 邀请关系有效绑定」，不再有任何打卡门槛。
+ *
+ * 复用 completeInviteAndReward：其 pending→completed 原子抢占保证同一邀请关系只触发一次；
+ * 发奖失败留 task 由补偿链路重试；双方各 3 天、顺延不覆盖、幂等去重均沿用既有实现。
+ */
+export async function rewardOnBind(
+  db: InviteTxClient,
+  inviteRecordId: string,
+): Promise<InviteRewardOutcome> {
+  return completeInviteAndReward(db, inviteRecordId, 0);
+}
+
+/**
  * 阶段二：发奖（独立事务 + 邀请人行锁 + 流水唯一约束）。
  *
- * 发放对象为**双方各 7 天**（产品规则，与小程序/后台文案一致）：
- *   - 邀请人：受每月 3 次额度约束；超额时记 monthly_limit，本条不发但任务仍完成
- *   - 被邀请人：**不受邀请人额度影响**。额度是限制邀请人刷量的手段，不该惩罚新人；
- *     新人看到的是「完成就送 7 天」，若因邀请人额度满而被扣下，属于对用户的失信
+ * 发放对象为**双方各 3 天**（产品规则，与小程序/后台文案一致）：
+ *   - 邀请人：不设次数上限，每成功邀请一名有效新用户都发 3 天；仅做幂等去重
+ *   - 被邀请人：同样发 3 天，与邀请人是否已发无关
  *
  * 幂等：
  *   - 已有该邀请记录对该用户的发放流水 → 跳过（重试/重复回调都安全，不会加两次天数）
@@ -425,42 +439,25 @@ export async function grantInviteReward(
       });
       const inviteeId = invite ? (invite.inviteeId as string) : '';
 
-      /* ---------- 邀请人：受月度额度约束 ---------- */
+      /* ---------- 邀请人：不设次数上限，只保证同一条邀请只发一次 ---------- */
       let inviterRewarded = false;
-      let skipReason: string | null = null;
+      const skipReason: string | null = null;
 
       const granted = await tx.vipGrantLog.count({
         where: { userId: inviterId, source: 'invite', relatedRecordId: inviteRecordId },
       });
 
       if (granted > 0) {
+        // 幂等：重试 / 重复回调命中既有流水，不再加天数
         inviterRewarded = true;
       } else {
-        const month = shanghaiMonthRange(now);
-        const usedThisMonth = await tx.vipGrantLog.count({
-          where: {
-            userId: inviterId,
-            source: 'invite',
-            role: 'inviter',
-            createdAt: { gte: month.start, lt: month.end },
-          },
+        // 已有会员从原到期时间顺延 7 天，不覆盖原有效期
+        await grantVipMembership(tx, inviterId, 'invite', inviteRecordId, INVITE_REWARD_DAYS, now, 'inviter');
+        await tx.inviteRecord.update({
+          where: { id: inviteRecordId },
+          data: { inviterRewarded: true, inviterSkipReason: null },
         });
-
-        if (usedThisMonth >= INVITE_MONTHLY_LIMIT) {
-          await tx.inviteRecord.update({
-            where: { id: inviteRecordId },
-            data: { inviterRewarded: false, inviterSkipReason: 'monthly_limit' },
-          });
-          skipReason = 'monthly_limit';
-        } else {
-          // 已有会员从原到期时间顺延 7 天，不覆盖原有效期
-          await grantVipMembership(tx, inviterId, 'invite', inviteRecordId, INVITE_REWARD_DAYS, now, 'inviter');
-          await tx.inviteRecord.update({
-            where: { id: inviteRecordId },
-            data: { inviterRewarded: true, inviterSkipReason: null },
-          });
-          inviterRewarded = true;
-        }
+        inviterRewarded = true;
       }
 
       /* ---------- 被邀请人：与邀请人额度无关 ---------- */
@@ -480,8 +477,8 @@ export async function grantInviteReward(
 
     if (task) {
       await taskOps.mark(task.id, {
-        // 任务语义是「邀请人奖励任务」（enqueue 时绑定 inviterId），状态只反映邀请人结果：
-        // 邀请人被额度跳过时记 skipped，被邀请人是否已发由 vip_grant_logs(role=invitee) 追踪
+        // 任务语义是「邀请人奖励任务」（enqueue 时绑定 inviterId），状态只反映邀请人结果。
+        // 取消月度上限后不会再出现「额度跳过」；skipped 仅可能来自历史遗留任务。
         state: outcome.inviterRewarded ? 'success' : 'skipped',
         attempts,
         lastError: null,

@@ -47,7 +47,22 @@
               <view class="handbook-entry-card" bindtap="openPolaroidModal" data-gi="{{gIdx}}" data-ai="{{aIdx}}">
                 <view class="entry-left-meta">
                   <text class="entry-activity-title">{{item.cleanTitle}}</text>
-                  <text class="entry-duration-meta">陪伴 {{item.totalDuration}} 分钟 · 共 {{item.totalCount}} 次</text>
+                  <view class="entry-meta-row">
+                    <text class="entry-duration-meta">共 {{item.totalCount}} 次</text>
+                    <!-- 小报入口：放在「共 N 次」同行右侧，不遮挡缩略图；
+                         catchtap 阻止冒泡，点它不会触发卡片的 openPolaroidModal -->
+                    <view
+                      wx:if="{{item.totalCount > 0}}"
+                      class="report-chip-hit"
+                      catchtap="openReport"
+                      data-gi="{{gIdx}}"
+                      data-ai="{{aIdx}}"
+                      aria-role="button"
+                      aria-label="把这条足迹做成小报"
+                    >
+                      <text class="report-chip">✦ 做成小报</text>
+                    </view>
+                  </view>
                 </view>
                 <view class="entry-right-thumb">
                   <view class="thumb-frame">

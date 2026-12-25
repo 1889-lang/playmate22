@@ -10,110 +10,11 @@
       </block>
       <block wx:else>
         <text class="hero-title">解锁全部陪玩内容</text>
-        <text class="hero-sub">0-36 个月全月龄活动 + 全部会员主题</text>
+        <text class="hero-sub">0-36 个月全月龄活动 + 专属玩法不限次畅玩</text>
       </block>
     </view>
   </view>
 
-  <!-- 2. 权益说明 -->
-  <view class="benefit-card">
-    <text class="section-title">会员权益</text>
-    <view class="benefit-list">
-      <view class="benefit-item" wx:for="{{benefits}}" wx:key="*this">
-        <text class="benefit-dot">✓</text>
-        <text class="benefit-text">{{item}}</text>
-      </view>
-      <view class="benefit-item" wx:if="{{!benefits.length}}">
-        <text class="benefit-dot">✓</text>
-        <text class="benefit-text">会员期间解锁全部会员活动与已上架主题</text>
-      </view>
-    </view>
-  </view>
-
-  <!-- 3. 商品列表 -->
-  <view class="section-head">
-    <text class="section-title">选择会员时长</text>
-    <text class="section-tip" wx:if="{{hasMembership}}">购买后有效期自动顺延</text>
-  </view>
-
-  <view class="loading-tip" wx:if="{{loading}}">正在加载商品…</view>
-  <view class="error-tip" wx:elif="{{loadError}}">
-    <text>{{loadError}}</text>
-    <view class="retry-btn" bindtap="onRetry">重新加载</view>
-  </view>
-
-  <!-- 正式商品在微信后台尚未发布时，服务端不下发任何可购买商品：
-       给出明确的空态说明，避免只剩一个标题看起来像页面坏了。
-       白名单账号仍会看到下方内部测试入口，因此有 testProduct 时不显示该提示。 -->
-  <view class="loading-tip" wx:elif="{{!products.length && !testProduct}}">会员购买暂未开放，敬请期待</view>
-
-  <view class="product-list" wx:else>
-    <view
-      class="product-card {{selectedId === item.productId ? 'active' : ''}}"
-      wx:for="{{products}}"
-      wx:key="productId"
-      data-id="{{item.productId}}"
-      bindtap="selectProduct"
-    >
-      <view class="product-main">
-        <view class="product-name-row">
-          <text class="product-name">{{item.name}}</text>
-          <text class="product-tag" wx:if="{{item.recommended}}">最超值</text>
-        </view>
-        <text class="product-days">{{item.daysText}}</text>
-      </view>
-      <view class="product-price">
-        <text class="price-symbol">¥</text>
-        <text class="price-value">{{item.priceText}}</text>
-      </view>
-      <view
-        class="buy-btn {{selectedId === item.productId ? 'primary' : ''}}"
-        data-id="{{item.productId}}"
-        catchtap="onBuyTap"
-      >
-        {{paying && payingId === item.productId ? '支付中…' : '立即开通'}}
-      </view>
-    </view>
-  </view>
-
-  <!-- 3.1 内部体验商品（仅测试白名单账号可见，普通用户不渲染） -->
-  <view class="test-block" wx:if="{{isTestBuyer && testProduct}}">
-    <view class="section-head">
-      <text class="section-title">内部测试</text>
-      <text class="section-tip">仅测试账号可见</text>
-    </view>
-    <view class="test-card">
-      <view class="product-main">
-        <view class="product-name-row">
-          <text class="product-name">{{testProduct.name}}</text>
-          <text class="test-tag">测试</text>
-        </view>
-        <text class="product-days">{{testProduct.daysText}} · 现网真实支付</text>
-      </view>
-      <view class="product-price">
-        <text class="price-symbol">¥</text>
-        <text class="price-value">{{testProduct.priceText}}</text>
-      </view>
-      <view
-        class="buy-btn primary"
-        data-id="{{testProduct.productId}}"
-        catchtap="onBuyTap"
-      >
-        {{paying && payingId === testProduct.productId ? '支付中…' : '测试购买'}}
-      </view>
-    </view>
-    <text class="test-note">用于现网支付联调，支付成功后立即到账 1 天会员；不影响正式商品价格与权益</text>
-  </view>
-
-  <!-- 4. 支付结果提示 -->
-  <view class="hint-bar {{hintType}}" wx:if="{{hint}}">
-    <text>{{hint}}</text>
-  </view>
-
-  <!-- 5. 说明 -->
-  <view class="notice">
-    <text class="notice-line">· 会员到期后恢复普通权限，已保存的成长足迹与宝宝档案不受影响</text>
-    <text class="notice-line">· 支付由微信小程序虚拟支付完成，本页不提供任何自动续费</text>
-    <text class="notice-line" wx:if="{{!statusLoaded}}">· 登录后可查看当前会员状态与到期时间</text>
-  </view>
+  <!-- 2. 统一购买组件（inline 复用，购买逻辑与全站弹窗一致） -->
+  <vip-modal inline="{{true}}" bind:purchased="onVipPurchased" />
 </view>

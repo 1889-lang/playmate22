@@ -10,13 +10,12 @@
 
   <view class="modal-card" catchtap="preventProp">
 
-    <!-- ========== 查看模式：历史足迹只读，多图左右滑动 ========== -->
+    <!-- ========== 查看模式：回顾历史手账，多图左右滑动 ========== -->
     <block wx:if="{{mode === 'view'}}">
       <view class="modal-top-banner">
         <view class="banner-title-wrap">
           <text class="banner-icon">📸</text>
           <text class="banner-text">陪伴手账</text>
-          <text class="readonly-chip">只读</text>
         </view>
         <view class="close-icon-btn" catchtap="handleClose">✕</view>
       </view>
@@ -54,23 +53,16 @@
         <view class="polaroid-caption">
           <text class="act-title">{{viewCurrent.activityTitle}}</text>
           <view class="mood-time-badge">
-            <text>{{viewCurrent.mood || '😍 开心'}} · 陪伴 {{viewCurrent.durationMinutes || 5}} 分钟</text>
+            <text>{{viewCurrent.mood || '😍 开心'}}</text>
           </view>
         </view>
 
+        <!-- 只留页码：左右两侧的 ‹ › 已经说明可以切换，不需要再写说明书式文案 -->
         <view class="swipe-hint" wx:if="{{records.length > 1}}">
-          <text>{{currentIndex + 1}} / {{records.length}} · 左右滑动查看全部照片</text>
+          <text>{{currentIndex + 1}} / {{records.length}}</text>
         </view>
       </view>
-
-      <view class="bottom-actions">
-        <button class="primary-save-btn" bindtap="handleSavePoster">
-          <text>保存图片到相册</text>
-        </button>
-        <view class="close-text-btn" bindtap="handleCancelView">
-          <text>关闭</text>
-        </view>
-      </view>
+      <!-- 查看模式不设底部操作区：关闭走右上角 ×，历史照片无需再次保存到相册 -->
     </block>
 
     <!-- ========== 新建模式：完成陪伴后打卡 ========== -->
@@ -95,7 +87,7 @@
         <view class="polaroid-caption">
           <text class="act-title">{{record.activityTitle}}</text>
           <view class="mood-time-badge">
-            <text>{{selectedMood.emoji}} {{selectedMood.text}} · 陪伴 {{durationMinutes}} 分钟</text>
+            <text>{{selectedMood.emoji}} {{selectedMood.text}}</text>
           </view>
         </view>
       </view>
@@ -113,14 +105,39 @@
       </view>
 
       <view class="bottom-actions">
-        <button class="primary-save-btn" bindtap="handleSavePoster" disabled="{{savingPoster}}">
-          <text>{{savingPoster ? '正在保存…' : '保存图片到相册'}}</text>
+        <!-- 唯一主按钮：保存纪念卡（写成长记录）成功后自动关闭；失败留在本页可重试。
+             关闭另走右上角 ✕。保存图片到相册的独立能力已移除，弹窗操作保持单一聚焦。 -->
+        <button class="primary-save-btn" bindtap="handleSaveFootprint" disabled="{{saving}}">
+          <text>{{saving ? '保存中…' : '保存纪念卡'}}</text>
         </button>
-        <view class="close-text-btn" catchtap="handleClose">
-          <text>收入成长足迹并关闭</text>
-        </view>
+        <!-- 可选分享：邀请好友一起玩同款。不写记录、不依赖打卡完成、取消无副作用。
+             仅新建打卡模式展示（查看历史足迹的模式无此入口）。 -->
+        <button class="polaroid-share-btn" open-type="share" catchtap="onShareTap">
+          <text class="polaroid-share-icon">🤝</text>
+          <text>邀请好友一起玩</text>
+        </button>
       </view>
     </block>
+  </view>
+
+  <!-- 隐私授权提示层（2026-11-18 提审整改）：
+       仅在调用隐私接口（换图/存相册）且微信侧未同步同意时显示。
+       同意按钮必须使用官方 open-type="agreePrivacyAuthorization" 才能完成微信侧同步。 -->
+  <view wx:if="{{showPrivacyModal}}" class="privacy-mask" catchtap="preventProp">
+    <view class="privacy-card" catchtap="preventProp">
+      <view class="privacy-title">隐私保护指引</view>
+      <view class="privacy-desc">
+        使用相册选图、保存图片到相册前，需要先了解并同意微信侧记录的《小程序用户隐私保护指引》。你也可以查看指引全文后再决定。
+      </view>
+      <view class="privacy-link" bindtap="handleOpenPrivacyContract">查看《小程序用户隐私保护指引》</view>
+      <button
+        id="agreePrivacyBtn"
+        class="privacy-agree-btn"
+        open-type="agreePrivacyAuthorization"
+        bindagreeprivacyauthorization="handleAgreePrivacy"
+      >同意并继续</button>
+      <view class="privacy-decline" bindtap="handleDeclinePrivacy">暂不使用</view>
+    </view>
   </view>
 
   <!-- 离屏海报生成画布（放在最外层根节点底部，绝不打乱布局） -->

@@ -1,6 +1,8 @@
 Component({
   data: {
     selected: 0,
+    /** 会员弹窗打开时由承载页隐藏，关闭/切页时恢复（每页独立实例，互不影响） */
+    hidden: false,
     list: [
       {
         pagePath: "/pages/index/index",

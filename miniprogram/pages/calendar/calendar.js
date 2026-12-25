@@ -1,12 +1,14 @@
-const { getAllFootprints, mergeServerFootprints, markFootprintsSynced } = require('../../utils/storage');
+const { getAllFootprints, getFootprintsForScope, mergeServerFootprints, markFootprintsSynced } = require('../../utils/storage');
 const recordsApi = require('../../utils/records-api');
 const auth = require('../../utils/auth');
+const accountScope = require('../../utils/account-scope');
 const { resolveCoverUrl } = require('../../utils/activity-cover');
 
-/** 迁移节流：同一台设备 5 分钟内最多扫一次待迁移足迹，避免每次切页都全量比对 */
+/** 补传节流：同一账号 5 分钟内最多扫一次待补传足迹，避免每次切页都全量比对 */
 const UPLOAD_THROTTLE_MS = 5 * 60 * 1000;
-let lastUploadAt = 0;
-let uploadInFlight = null;
+/** 按账号分区记录节流与在途请求：换账号后互不阻塞、互不复用 */
+const lastUploadAtByScope = {};
+const uploadInFlightByScope = {};
 
 const cleanTitle = (title) => {
   if (!title) return '';
@@ -49,47 +51,51 @@ Page({
   },
 
   /**
-   * 同步入口：先把游客期本地足迹迁移到云端（P2），再拉云端记录合并展示。
+   * 同步入口：先把归属本账号的本地足迹补传到云端，再拉云端记录合并展示。
    *
-   * 迁移只在「已登录」且本地有数据时执行，并且：
+   * 上传只在「已登录」且本地有数据时执行，并且：
+   *   - 只上传 ownerKey 明确等于当前账号的记录（游客记录 / 归属未知的旧记录一律不上传）
    *   - 只上传云端没有的记录（legacyId 幂等），失败保留在本地等下次
    *   - 5 分钟节流 + 同一时刻只跑一次，避免重复全量上传
    */
   syncRecordsFromServer() {
-    this.migrateLocalFootprints().then(() => {
-      this.pullServerRecords();
-    });
+    // 本期规则：成长足迹本地优先，不主动上传服务器。
+    // 不再于 onShow 自动补传本地足迹到云端（那是未授权上传）；
+    // 服务端历史记录也不再自动拉取合并，避免与本地真实足迹互相覆盖。
+    // 本地缓存即用户当前设备的真实记录，照常展示即可。
+    return Promise.resolve(null);
   },
 
-  /** 游客期本地足迹批量迁移：未登录、本地为空、节流期内都直接跳过 */
+  /** 本地足迹补传：未登录、本地为空、节流期内都直接跳过 */
   migrateLocalFootprints() {
-    if (!auth.getToken()) return Promise.resolve(null);
-    if (uploadInFlight) return uploadInFlight;
+    const session = auth.getSession();
+    if (!session || !session.loggedIn) return Promise.resolve(null);
+
+    const scope = accountScope.getScope();
+    if (uploadInFlightByScope[scope]) return uploadInFlightByScope[scope];
 
     const local = getAllFootprints();
     if (!local || local.length === 0) return Promise.resolve(null);
-    if (lastUploadAt && Date.now() - lastUploadAt < UPLOAD_THROTTLE_MS) return Promise.resolve(null);
+    const lastAt = lastUploadAtByScope[scope] || 0;
+    if (lastAt && Date.now() - lastAt < UPLOAD_THROTTLE_MS) return Promise.resolve(null);
 
-    const user = auth.getUser();
-    const ownerKey = user && user.id ? String(user.id) : '';
-
-    uploadInFlight = recordsApi
+    uploadInFlightByScope[scope] = recordsApi
       .uploadLocalFootprints({
         records: local,
-        ownerKey: ownerKey,
-        onUploaded: (record) => markFootprintsSynced([record.id], ownerKey)
+        scope: scope,
+        onUploaded: (record) => markFootprintsSynced([record.id], scope)
       })
       .then((res) => {
-        lastUploadAt = Date.now();
+        lastUploadAtByScope[scope] = Date.now();
         return res;
       })
       .catch(() => null)
       .then((res) => {
-        uploadInFlight = null;
+        uploadInFlightByScope[scope] = null;
         return res;
       });
 
-    return uploadInFlight;
+    return uploadInFlightByScope[scope];
   },
 
   /**
@@ -101,15 +107,25 @@ Page({
   pullServerRecords() {
     const seq = (this._syncSeq || 0) + 1;
     this._syncSeq = seq;
+    const requestScope = accountScope.getScope();
 
     this.setData({ recordsSyncState: 'syncing', recordsSyncMessage: '' });
 
     recordsApi.fetchAllRecords().then((res) => {
       if (this._syncSeq !== seq) return;
+      // 响应回来时账号已变（A→B / A→游客）：结果属于上一个账号，丢弃，绝不合并进当前账号
+      if (!accountScope.isSameOwner(requestScope, accountScope.getScope())) {
+        this.setData({ recordsSyncState: 'idle', recordsSyncMessage: '' });
+        return;
+      }
 
       if (res && res.ok && res.data) {
-        const merged = mergeServerFootprints(res.data.items);
-        // 服务器无记录时 merged 回落到本地数据，不做清空
+        // 落库分区：请求期间由游客完成登录时，数据属于刚登录的账号；
+        // 其余情况与发起时一致，按发起时的分区落库
+        const currentScope = accountScope.getScope();
+        const writeScope = accountScope.isUserScope(currentScope) ? currentScope : requestScope;
+        mergeServerFootprints(res.data.items, writeScope);
+        // 服务器无记录时回落到本地数据，不做清空
         this.setData({ recordsSyncState: 'ok', recordsSyncMessage: '' });
         this.refreshCalendarAndRecords();
         return;
@@ -135,7 +151,9 @@ Page({
   },
 
   refreshCalendarAndRecords() {
-    const allRecords = getAllFootprints();
+    // 只展示本分区的记录（明确属于当前账号，或归属未知的旧记录）；
+    // 明确属于其他账号的记录留在本地，但不展示、不上传、不删除
+    const allRecords = getFootprintsForScope();
     const todayStr = getLocalDateString();
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -187,15 +205,12 @@ Page({
               id: item.activityId || '',
               title: item.activityTitle || ''
             }),
-            totalDuration: 0,
             totalCount: 0,
             firstRecordIndex: item.originalIndex,
             // 该活动当天的全部足迹（用于只读多图滑动查看）
             records: []
           };
         }
-        actMap[key].totalDuration += (item.durationMinutes || 5);
-        actMap[key].totalCount += 1;
         // 逐条补封面，供查看模式的多图轮播使用（不改动原记录）
         actMap[key].records.push(
           item.coverImage
@@ -207,6 +222,11 @@ Page({
               })
             })
         );
+      });
+
+      // 次数直接来自真实记录条数，不依赖任何时长字段
+      Object.keys(actMap).forEach((key) => {
+        actMap[key].totalCount = actMap[key].records.length;
       });
 
       const parts = dateStr.split('-');
@@ -278,6 +298,30 @@ Page({
   /** 查看模式关闭：只读，不产生任何写入 */
   closePolaroidModal() {
     this.setData({ isPolaroidOpen: false, polaroidRecords: [] });
+  },
+
+  /**
+   * 成长足迹 → 成长小报（P1）。
+   * 卡片是「某天 · 某活动」的聚合分组，这里取该分组第一条真实足迹的 id，
+   * 小报页自行按当前分区读取记录，不在此序列化整组数据、不新增依赖。
+   * WXML 用 catchtap 阻断冒泡，点它不会触发卡片原有的 openPolaroidModal。
+   */
+  openReport(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+    const gi = Number(ds.gi);
+    const ai = Number(ds.ai);
+    const groups = this.data.groupedRecords || [];
+    const group = groups[gi];
+    const activity = group && group.activities ? group.activities[ai] : null;
+    const records = (activity && activity.records) || [];
+    const primary = records[0];
+    if (!primary || !primary.id) {
+      wx.showToast({ title: '这条足迹暂时做不了小报', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({
+      url: '/pages/report/report?fid=' + encodeURIComponent(String(primary.id))
+    });
   },
 
   /**

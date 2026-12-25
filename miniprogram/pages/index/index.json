@@ -4,6 +4,7 @@
   "navigationBarTextStyle": "black",
   "usingComponents": {
     "activity-modal": "/components/activity-modal/activity-modal",
-    "polaroid-modal": "/components/polaroid-modal/polaroid-modal"
+    "polaroid-modal": "/components/polaroid-modal/polaroid-modal",
+    "vip-modal": "/components/vip-modal/vip-modal"
   }
 }

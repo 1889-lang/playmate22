@@ -130,6 +130,7 @@ const utilsDir = path.join(__dirname, '..', 'utils');
 const storageUtil = loadModule(path.join(utilsDir, 'storage.js'), __dirname);
 const recordsApi = loadModule(path.join(utilsDir, 'records-api.js'), __dirname);
 const auth = loadModule(path.join(utilsDir, 'auth.js'), __dirname);
+const accountScope = loadModule(path.join(utilsDir, 'account-scope.js'), __dirname);
 
 const FOOTPRINTS_KEY = 'companion_footprints';
 let seed = 0;
@@ -159,7 +160,8 @@ function localRecords(count, ownerKey) {
       totalCount: 1,
       timestamp: Date.now() - i * 1000,
     };
-    if (ownerKey) item.syncOwner = ownerKey;
+    // 归属在落库时就确定：只有明确属于当前账号的记录才允许上传
+    if (ownerKey) item.ownerKey = accountScope.toScope(ownerKey);
     list.push(item);
   }
   return list;
@@ -185,29 +187,29 @@ async function it(name, fn) {
 }
 
 (async () => {
-  await it('P2-1 游客 5 条足迹，首次登录后全部迁移到云端', async () => {
+  await it('P2-1 本账号归属的 5 条足迹，登录后全部上传到云端', async () => {
     reset('user-a');
-    const local = localRecords(5);
+    const local = localRecords(5, 'user-a');
     setLocal(local);
 
     const res = await recordsApi.uploadLocalFootprints({
       records: local,
       ownerKey: 'user-a',
-      onUploaded: (rec) => storageUtil.markFootprintsSynced([rec.id], 'user-a'),
+      onUploaded: (rec) => storageUtil.markFootprintsSynced([rec.id], accountScope.toScope('user-a')),
     });
 
     assert.equal(res.ok, true);
     assert.equal(res.uploaded, 5);
     assert.equal(res.failed, 0);
     assert.equal(server.records.length, 5);
-    const marked = getLocal().filter((r) => r.syncOwner === 'user-a');
+    const marked = getLocal().filter((r) => r.syncOwner === 'u:user-a');
     assert.equal(marked.length, 5, '本地记录标记为本账号已同步');
     assert.equal(getLocal().length, 5, '本地记录一条都不少');
   });
 
   await it('P2-2 云端已有 2 条时只补传剩余 3 条，总量仍是 5', async () => {
     reset('user-a');
-    const local = localRecords(5);
+    const local = localRecords(5, 'user-a');
     setLocal(local);
     server.records = local.slice(0, 2).map((rec, i) => ({
       id: 'srv_pre_' + i,
@@ -224,7 +226,7 @@ async function it(name, fn) {
 
   await it('P2-3 上传中途网络失败：停止并保留本地，恢复后能补齐', async () => {
     reset('user-a');
-    const local = localRecords(5);
+    const local = localRecords(5, 'user-a');
     setLocal(local);
 
     const originRequest = global.wx.request;
@@ -257,7 +259,7 @@ async function it(name, fn) {
 
   await it('P2-4 重复登录/重复打开页面不会重复创建', async () => {
     reset('user-a');
-    const local = localRecords(3);
+    const local = localRecords(3, 'user-a');
     setLocal(local);
 
     await recordsApi.uploadLocalFootprints({ records: local, ownerKey: 'user-a' });
@@ -296,13 +298,54 @@ async function it(name, fn) {
   await it('P2-7 换账号登录时不迁移上一个账号的私有足迹', async () => {
     reset('user-b');
     const syncedByA = localRecords(2, 'user-a');
-    const nowB = localRecords(2);
+    const nowB = localRecords(2, 'user-b');
     setLocal(syncedByA.concat(nowB));
 
     const res = await recordsApi.uploadLocalFootprints({ records: getLocal(), ownerKey: 'user-b' });
     assert.equal(res.uploaded, 2, '只上传属于 user-b 的 2 条');
     assert.equal(server.records.length, 2);
     assert.equal(getLocal().length, 4, '别人的记录留在本地，不上传也不删除');
+  });
+
+  await it('P2-10 游客期足迹（ownerKey=guest）不会被任何账号自动上传', async () => {
+    reset('user-a');
+    const guest = localRecords(3).map((r) => Object.assign({}, r, { ownerKey: 'guest' }));
+    setLocal(guest);
+
+    const res = await recordsApi.uploadLocalFootprints({ records: getLocal(), ownerKey: 'user-a' });
+    assert.equal(res.uploaded, 0, '游客记录归属未确认到账号，不上传');
+    assert.equal(server.records.length, 0);
+    assert.equal(getLocal().length, 3, '游客记录完整保留');
+    assert.equal(getLocal().every((r) => r.ownerKey === 'guest'), true, '归属不被改写');
+  });
+
+  await it('P2-11 归属未知的旧记录（无 ownerKey）不会被自动上传', async () => {
+    reset('user-a');
+    const legacy = localRecords(2); // 无 ownerKey，模拟修复前的历史记录
+    setLocal(legacy);
+
+    const res = await recordsApi.uploadLocalFootprints({ records: getLocal(), ownerKey: 'user-a' });
+    assert.equal(res.uploaded, 0);
+    assert.equal(res.unattributed, 2, '统计到 2 条归属未知');
+    assert.equal(server.records.length, 0);
+    assert.equal(getLocal().length, 2, '旧记录不删除');
+    assert.equal(getLocal().every((r) => !r.ownerKey), true, '不猜测归属、不写 ownerKey');
+  });
+
+  await it('P2-12 未登录（无有效会话）时批量上传直接跳过，不发任何请求', async () => {
+    reset('user-a');
+    storage.delete('pm_token');
+    storage.delete('pm_user');
+    const local = localRecords(2, 'user-a');
+    setLocal(local);
+    server.posts = 0;
+    server.gets = 0;
+
+    const res = await recordsApi.uploadLocalFootprints({ records: local, scope: 'guest' });
+    assert.equal(res.ok, false);
+    assert.equal(res.uploaded, 0);
+    assert.equal(server.posts + server.gets, 0, '游客不上传也不拉取');
+    assert.equal(getLocal().length, 2);
   });
 
   await it('P2-8 登录后新产生的足迹仍实时上传（带凭证时 verified=true）', async () => {

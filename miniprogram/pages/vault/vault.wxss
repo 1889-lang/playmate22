@@ -180,47 +180,72 @@ page {
 }
 
 /* 中间：筛选器区 */
+/* ===== 筛选区（月龄 / 分类两行胶囊）=====
+   对齐 Web 原型（src/components/LibraryView.tsx）的两行胶囊栏：
+   - scroll-view 只负责横滑；内层 .tag-row 用 inline-flex 撑开内容并自带左右 32rpx 内边距
+   - 筛选区左右出血到屏幕边缘（页面 padding 32rpx 的负 margin）：
+     横向滚动时首尾胶囊不会被内容区右边界硬切成半截
+   - 行高完全由内容撑开（不写死 height）：固定高度的横向滚动容器会裁切胶囊顶部，
+     表现为「上边平、下边圆」的怪异形状
+   - 行距 12rpx + 行内上下 4rpx 内边距 ≈ 原型 space-y-2.5 的视觉密度
+*/
 .filter-section {
-  margin-bottom: 24rpx;
+  margin: 0 -32rpx 24rpx;
+}
+
+.tag-scroll {
+  width: 100%;
+}
+
+.tag-scroll + .tag-scroll {
+  margin-top: 12rpx;
 }
 
 .tag-row {
-  width: 100%;
-  height: 68rpx;
-  white-space: nowrap;
-  display: flex;
-  margin-bottom: 16rpx;
-  /* 横向滚动容器：子项不换行、不被压缩 */
+  display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
+  padding: 4rpx 32rpx;
   box-sizing: border-box;
+  white-space: nowrap;
 }
 
 .filter-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 28rpx;
-  height: 56rpx;
-  margin-right: 16rpx;
-  border-radius: 36rpx;
-  font-size: 26rpx;
-  line-height: 1.2;
-  background-color: #FFFFFF;
-  color: #4A5568;
-  border: 1rpx solid #EAEBE6;
-  box-sizing: border-box;
-  /* 「大运动」等 3-4 字标签在窄屏下不被压成两行 / 不被挤扁 */
   flex: 0 0 auto;
   flex-shrink: 0;
+  height: 56rpx;
+  padding: 0 26rpx;
+  margin-right: 14rpx;
+  /* 半径 = 高度一半，严格胶囊圆角（36rpx 会被裁成半高，各端表现不一致） */
+  border-radius: 28rpx;
+  font-size: 26rpx;
+  line-height: 1.2;
   white-space: nowrap;
   word-break: keep-all;
+  background-color: #FFFFFF;
+  color: #45483F;
+  border: 1rpx solid #EDF4E9;
+  box-sizing: border-box;
 }
 
+.filter-tag:last-child {
+  margin-right: 0;
+}
+
+/* 月龄选中：品牌绿 */
 .filter-tag.active {
-  background-color: #4D7C5F;
+  background-color: #62AD78;
   color: #FFFFFF;
-  border-color: #4D7C5F;
+  border-color: #62AD78;
+}
+
+/* 分类选中：深一档的绿，与月龄行形成层级（对齐原型 #3F8054） */
+.filter-tag-cat.active {
+  background-color: #3F8054;
+  border-color: #3F8054;
 }
 
 /* 下方：活动卡片列表 */

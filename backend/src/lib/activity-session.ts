@@ -47,6 +47,21 @@ export function newActivitySessionId(): string {
   return `pms_${randomBytes(12).toString('hex')}`;
 }
 
+/** 单条记录允许写入的最大分钟数（与接口 schema maximum 一致） */
+export const MAX_RECORD_MINUTES = 600;
+
+/**
+ * 停留秒数 → 记录用的完整分钟数。
+ *
+ * 统一向下取整（90 秒 = 1 分钟，149 秒 = 2 分钟），不再四舍五入：
+ * 四舍五入会把 30 秒算成 1 分钟、90 秒算成 2 分钟，与「实际陪伴」不符。
+ * 0 秒返回 0（短时体验，由上层决定是否落库）。
+ */
+export function minutesFromElapsedSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(MAX_RECORD_MINUTES, Math.floor(seconds / 60));
+}
+
 /** 打卡记录 id：先于凭证消费生成，保证「消费成功 ⇔ 记录会写入同一个 id」 */
 export function newActivityRecordId(): string {
   return `pmr_${randomBytes(12).toString('hex')}`;

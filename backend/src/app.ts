@@ -14,7 +14,10 @@ export async function buildApp(): Promise<FastifyInstance> {
         : {
             level: env.LOG_LEVEL,
             // 避免日志中出现凭据
-            redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]'],
+            redact: [
+              'req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]',
+              'req.body', 'res.body', 'observation', 'growthNote'
+            ],
             transport: env.isProd
               ? undefined
               : {

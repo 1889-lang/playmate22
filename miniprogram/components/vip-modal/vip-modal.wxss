@@ -1,0 +1,338 @@
+/* 统一会员购买弹窗（vip-modal） */
+/*
+ * 层级说明：自定义 tabBar（custom-tab-bar/index.wxss）为 fixed + z-index:9999，
+ * 与本遮罩同属页面根 stacking context（均为 fixed 元素），按 z-index 数值比较。
+ * 因此遮罩必须 > 9999 才能盖住 TabBar（此前 1000 会被 TabBar 压住，弹窗底部被遮挡）。
+ * 弹层自身不需要再处理 TabBar 高度：遮罩全屏覆盖后，TabBar 视觉上位于遮罩之下。
+ */
+.vip-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 28, 22, 0.45);
+  z-index: 10000;
+  display: flex;
+  align-items: flex-end;
+}
+.vip-sheet {
+  width: 100%;
+  background: #FAF9F2;
+  border-radius: 40rpx 40rpx 0 0;
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  animation: vip-slide-up 0.24s ease-out;
+}
+@keyframes vip-slide-up {
+  from { transform: translateY(12%); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.vip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30rpx 32rpx 6rpx;
+}
+.vip-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2E3A31;
+}
+.vip-close {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: #F2F1EA;
+  color: #8A948C;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vip-sheet-body {
+  padding: 0 32rpx;
+  max-height: 72vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.vip-inline {
+  padding: 0 0 calc(20rpx + env(safe-area-inset-bottom));
+}
+
+.vip-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 权益 ---------- */
+.vip-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 18rpx 6rpx 20rpx;
+}
+.vip-benefit {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+.vip-benefit-dot {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #EDF4E9;
+  color: #62AD78;
+  font-size: 20rpx;
+  line-height: 32rpx;
+  text-align: center;
+}
+.vip-benefit-text {
+  font-size: 24rpx;
+  color: #5C665E;
+  line-height: 1.5;
+}
+
+/* ---------- 商品（横向三列并排，窄屏不挤压溢出） ---------- */
+.vip-loading {
+  padding: 40rpx 0;
+  text-align: center;
+  font-size: 25rpx;
+  color: #8A948C;
+}
+.vip-error {
+  padding: 26rpx 0;
+  text-align: center;
+}
+.vip-error-text {
+  font-size: 23rpx;
+  color: #C65B3C;
+}
+.vip-retry {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: #62AD78;
+}
+.vip-products {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12rpx;
+}
+.vip-product {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: #FFFFFF;
+  border: 2rpx solid #EDF4E9;
+  border-radius: 26rpx;
+  padding: 26rpx 10rpx 20rpx;
+  box-sizing: border-box;
+  /* 角标骑跨卡片顶边（top 为负），不能裁切；文本溢出改由 name/days 各自控制 */
+  overflow: visible;
+}
+.vip-product.active {
+  border-color: #62AD78;
+  background: #F7FBF6;
+}
+/* 以下 main/name-row/name/days/price 同时供内部测试卡（横向布局）复用 */
+.vip-product-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.vip-product-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.vip-product-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2E3A31;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+/* 年卡角标：骑跨卡片顶部边框的悬浮胶囊，不遮挡卡片内标题/价格/有效期 */
+.vip-product-tag {
+  position: absolute;
+  top: -14rpx;
+  right: 12rpx;
+  font-size: 18rpx;
+  line-height: 1;
+  color: #B5762A;
+  background: #FCF1DE;
+  border: 1rpx solid #E9D5AC;
+  border-radius: 999rpx;
+  padding: 6rpx 14rpx;
+  white-space: nowrap;
+}
+.vip-product-days {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #8A948C;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+/* 每日价格说明：三卡统一预留等高区域，周卡/月卡留空保持底部对齐 */
+.vip-product-perday {
+  margin-top: 4rpx;
+  min-height: 26rpx;
+  line-height: 26rpx;
+  font-size: 18rpx;
+  color: #B5762A;
+  white-space: nowrap;
+}
+.vip-product-price {
+  margin-top: 8rpx;
+  display: flex;
+  align-items: baseline;
+  color: #C65B3C;
+}
+.vip-price-symbol {
+  font-size: 20rpx;
+  margin-right: 2rpx;
+}
+.vip-price-value {
+  font-size: 36rpx;
+  font-weight: 700;
+}
+
+/* ---------- 内部测试（仅白名单） ---------- */
+.vip-test-block {
+  margin-top: 24rpx;
+}
+.vip-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 6rpx 12rpx;
+}
+.vip-section-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2E3A31;
+}
+.vip-section-tip {
+  font-size: 20rpx;
+  color: #8A948C;
+}
+.vip-test-card {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: #FFFDF7;
+  border: 2rpx dashed #E3C98A;
+  border-radius: 30rpx;
+  padding: 22rpx 24rpx;
+}
+.vip-test-tag {
+  font-size: 18rpx;
+  color: #8A6B23;
+  background: #FCF1DE;
+  border-radius: 999rpx;
+  padding: 4rpx 12rpx;
+}
+.vip-test-buy {
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  color: #FFFFFF;
+  background: #D9A441;
+  white-space: nowrap;
+}
+.vip-test-note {
+  display: block;
+  margin-top: 12rpx;
+  padding: 0 6rpx;
+  font-size: 20rpx;
+  color: #A2AAA3;
+  line-height: 1.6;
+}
+
+/* ---------- 协议勾选（默认未勾选，用户显式同意后方可登录/下单） ---------- */
+.vip-agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-top: 22rpx;
+  padding: 0 6rpx;
+}
+.vip-agree-box {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+  border: 2rpx solid #C7D0C8;
+  border-radius: 8rpx;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vip-agree-box.checked {
+  background: #62AD78;
+  border-color: #62AD78;
+}
+.vip-agree-check {
+  color: #FFFFFF;
+  font-size: 24rpx;
+  line-height: 1;
+  font-weight: 700;
+}
+.vip-agree-text {
+  flex: 1;
+  font-size: 22rpx;
+  color: #8A948C;
+  line-height: 1.6;
+}
+.vip-agree-link {
+  color: #62AD78;
+}
+
+/* ---------- 提示与主按钮 ---------- */
+.vip-hint {
+  margin-top: 20rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 22rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+.vip-hint.success { color: #2E5A44; background: #EDF4E9; }
+.vip-hint.info { color: #5C665E; background: #F2F1EA; }
+.vip-hint.warn { color: #8A6B23; background: #FCF6E6; }
+.vip-hint.error { color: #A8452F; background: #FBEEE9; }
+
+.vip-main-wrap {
+  display: flex;
+  flex-direction: column;
+  padding: 6rpx 0 8rpx;
+}
+.vip-buy-btn {
+  margin-top: 16rpx;
+  height: 92rpx;
+  border-radius: 999rpx;
+  background: #62AD78;
+  color: #FFFFFF;
+  font-size: 32rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vip-buy-btn.disabled {
+  opacity: 0.6;
+}
+.vip-note {
+  margin-top: 14rpx;
+  font-size: 20rpx;
+  color: #A2AAA3;
+  line-height: 1.6;
+  text-align: center;
+}

@@ -41,7 +41,11 @@ function loadCalendarPage(wxStub) {
         };
       }
       if (p.indexOf('auth') >= 0) {
-        return { getToken: () => '', getUser: () => null };
+        return {
+          getToken: () => '',
+          getUser: () => null,
+          getSession: () => ({ loggedIn: false, userId: '', reason: 'no-token' }),
+        };
       }
       let target = path.resolve(dir, p);
       if (!fs.existsSync(target)) target += '.js';

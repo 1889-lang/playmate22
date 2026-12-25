@@ -45,9 +45,8 @@ export async function publicOrderRoutes(app: FastifyInstance): Promise<void> {
     products: listOnSaleProducts(),
     benefits: [
       '会员期间解锁全部会员活动',
-      '会员期间解锁全部已上架主题',
       '后续新增会员活动自动解锁',
-      '会员购买后有效期自动顺延',
+      '购买后有效期自动顺延',
     ],
     /** 服务端是否已完成虚拟支付配置；未配置时前端应禁用购买按钮 */
     paymentReady: currentVpayConfig().ok,

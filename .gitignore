@@ -13,3 +13,8 @@ tmp/
 *.bak-*
 # 无引用的杂散数据文件（78KB，非活动素材）
 miniprogram/data/XXQGqGx8
+
+# 本地临时构建产物与调试二维码截图
+admin/dist-*/
+qr_*.png
+/30

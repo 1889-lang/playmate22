@@ -77,7 +77,7 @@ function setFormalGoodsOnSale(onSale: boolean): void {
 }
 
 before(() => setFormalGoodsOnSale(true));
-after(() => setFormalGoodsOnSale(false));
+after(() => setFormalGoodsOnSale(true));
 
 /* ---------------- 内存数据面 ---------------- */
 
@@ -458,17 +458,17 @@ test('商品1：三种会员商品 ID、价格（分）与天数映射正确', (
   const month = findVipProduct('vip_month');
   const year = findVipProduct('vip_year');
 
-  assert.equal(week?.priceFen, 990);
+  assert.equal(week?.priceFen, 390);
   assert.equal(week?.days, 7);
-  assert.equal(month?.priceFen, 2590);
+  assert.equal(month?.priceFen, 990);
   assert.equal(month?.days, 30);
-  assert.equal(year?.priceFen, 12800);
+  assert.equal(year?.priceFen, 4990);
   assert.equal(year?.days, 365);
 
-  // 展示文本与价格一致（9.9 / 25.9 / 128）
+  // 展示文本与价格一致（3.9 / 9.9 / 49.9）
+  assert.equal(formatPriceFen(390), '3.9');
   assert.equal(formatPriceFen(990), '9.9');
-  assert.equal(formatPriceFen(2590), '25.9');
-  assert.equal(formatPriceFen(12800), '128');
+  assert.equal(formatPriceFen(4990), '49.9');
 });
 
 test('商品2：不存在的商品不能下单（404 PRODUCT_NOT_FOUND）', async () => {
@@ -510,19 +510,19 @@ test('商品3：下架商品不能下单（403 PRODUCT_OFFLINE）', async () => 
   }
 });
 
-test('商品3b：三档正式商品默认不可购买（微信后台未发布），定义与价格保留', async () => {
-  // 1) 加载时的真实默认状态：三个正式商品都是 off（不是测试里放开的值）
-  assert.deepEqual(FORMAL_STATUS_AT_LOAD, ['off', 'off', 'off']);
+test('商品3b：正式商品默认可售（开关已开启），关闭开关后立即不可购买且定义与价格保留', async () => {
+  // 1) 加载时的真实默认状态：三个正式商品都是 on（微信后台道具已发布，FORMAL_GOODS_ON_SALE=true）
+  assert.deepEqual(FORMAL_STATUS_AT_LOAD, ['on', 'on', 'on']);
 
   // 2) 只是不参与销售，商品定义、价格、会员天数都没删
   const week = findVipProduct('vip_week');
   const month = findVipProduct('vip_month');
   const year = findVipProduct('vip_year');
-  assert.equal(week?.priceFen, 990);
+  assert.equal(week?.priceFen, 390);
   assert.equal(week?.days, 7);
-  assert.equal(month?.priceFen, 2590);
+  assert.equal(month?.priceFen, 990);
   assert.equal(month?.days, 30);
-  assert.equal(year?.priceFen, 12800);
+  assert.equal(year?.priceFen, 4990);
   assert.equal(year?.days, 365);
 
   // 3) 还原成生产真实状态，验证对外表现
@@ -567,7 +567,7 @@ test('商品4：客户端伪造价格/天数无效（额外字段被剥离，订
     assert.equal(forged.statusCode, 200);
     assert.equal(store.purchases.length, 1);
     const forgedOrder = store.purchases[0];
-    assert.equal(forgedOrder?.amount, '25.90', '伪造 amount 必须被忽略');
+    assert.equal(forgedOrder?.amount, '9.90', '伪造 amount 必须被忽略');
     assert.equal(forgedOrder?.vipDays, 30, '伪造 vipDays 必须被忽略');
     assert.equal(forgedOrder?.productId, 'vip_month');
   });
@@ -585,7 +585,7 @@ test('商品4b：正常下单时订单金额与天数完全由服务端商品目
     });
     assert.equal(normal.statusCode, 200);
     const body = normal.json();
-    assert.equal(body.order.amount, '25.90');
+    assert.equal(body.order.amount, '9.90');
     assert.equal(body.order.vipDays, 30);
     assert.equal(body.order.productId, 'vip_month');
     assert.equal(store.purchases.length, 1);
@@ -626,7 +626,7 @@ test('商品6：下单返回可直接拉起支付的参数，signData/paySig/sig
     const signData = JSON.parse(pay.signData) as Record<string, unknown>;
     assert.equal(signData.offerId, 'offer-test');
     assert.equal(signData.productId, 'vip_week');
-    assert.equal(signData.goodsPrice, 990, 'goodsPrice 必须以分为单位');
+    assert.equal(signData.goodsPrice, 390, 'goodsPrice 必须以分为单位');
     assert.equal(signData.outTradeNo, order.orderNo);
     assert.equal(signData.currencyType, 'CNY');
     assert.equal(signData.buyQuantity, 1);
@@ -644,7 +644,7 @@ test('商品6：下单返回可直接拉起支付的参数，signData/paySig/sig
         appKey: APP_KEY,
         sessionKey: SESSION_KEY,
         productId: 'vip_week',
-        goodsPriceFen: 990,
+        goodsPriceFen: 390,
         outTradeNo: order.orderNo,
         attach: order.orderNo,
       }).signData,
@@ -680,7 +680,7 @@ test('商品8：商品列表接口公开可读，且未配置支付时 paymentRe
       body.products.map((p: { productId: string }) => p.productId),
       ['vip_week', 'vip_month', 'vip_year'],
     );
-    assert.equal(body.products[0].priceText, '9.9');
+    assert.equal(body.products[0].priceText, '3.9');
     assert.equal(body.paymentReady, true);
 
     __setWxpayForTest({ config: { ok: false, code: 'PAY_NOT_CONFIGURED' } });
@@ -719,7 +719,7 @@ test('验单1：微信返回已支付且金额一致 → 订单 paid + 权益发
     const order = store.purchases[0];
     assert.ok(order);
     assert.equal(order?.status, 'paid');
-    assert.equal(order?.paidFee, 990);
+    assert.equal(order?.paidFee, 390);
     assert.equal(order?.transactionId, 'wxpay-txn-1');
 
     // 权益流水：source=payment，role 为空（不占邀请月度额度）
@@ -781,7 +781,7 @@ test('验单3：伪造「已支付」推送不能发货（查单仍为未支付�
         OutTradeNo: orderNo,
         Env: 0,
         WeChatPayInfo: { TransactionId: 'fake-txn', PaidTime: Math.floor(Date.now() / 1000) },
-        GoodsInfo: { ProductId: 'vip_month', Quantity: 1, OrigPrice: 2590, ActualPrice: 2590 },
+        GoodsInfo: { ProductId: 'vip_month', Quantity: 1, OrigPrice: 990, ActualPrice: 990 },
       },
     });
     // 通知按"已受理"返回，但绝不发货
@@ -803,7 +803,7 @@ test('验单4：商品不匹配不发会员（推送 ProductId 与订单不一�
       OpenId: 'openid-user-1',
       OutTradeNo: order.orderNo,
       Env: 0,
-      GoodsInfo: { ProductId: 'vip_year', Quantity: 1, OrigPrice: 12800, ActualPrice: 12800 },
+      GoodsInfo: { ProductId: 'vip_year', Quantity: 1, OrigPrice: 4990, ActualPrice: 4990 },
     });
     assert.ok(notify);
     // 先把订单退回 created，模拟"首次验单"路径
@@ -1083,8 +1083,8 @@ test('幂等1：同一支付通知重复提交不重复发放', async () => {
       env: 0,
       productId: 'vip_month',
       quantity: 1,
-      origPrice: 2590,
-      actualPrice: 2590,
+      origPrice: 990,
+      actualPrice: 990,
       attach: order.orderNo,
       transactionId: 'wxpay-txn-1',
       paidTime: Math.floor(Date.now() / 1000),
@@ -1273,7 +1273,7 @@ test('后台1：管理员可查询订单，含商品、金额、支付与发放�
     assert.equal(item.orderNo, order.orderNo);
     assert.equal(item.productId, 'vip_month');
     assert.equal(item.productName, '会员月卡');
-    assert.equal(item.amount, '25.90');
+    assert.equal(item.amount, '9.90');
     assert.equal(item.vipDays, 30);
     assert.equal(item.status, 'paid');
     assert.equal(item.grantState, 'success');
@@ -1327,9 +1327,9 @@ test('体验1：商品配置正确（100 分 / 1 天），且不进入公开商�
   assert.equal(formatPriceFen(100), '1');
 
   // 正式三档商品与价格不受影响
-  assert.equal(findVipProduct('vip_week')?.priceFen, 990);
-  assert.equal(findVipProduct('vip_month')?.priceFen, 2590);
-  assert.equal(findVipProduct('vip_year')?.priceFen, 12800);
+  assert.equal(findVipProduct('vip_week')?.priceFen, 390);
+  assert.equal(findVipProduct('vip_month')?.priceFen, 990);
+  assert.equal(findVipProduct('vip_year')?.priceFen, 4990);
 
   const store = createStore();
   __setInternalTestUsersForTest(['user-1']);

@@ -21,6 +21,7 @@ function fetchInviteInfo() {
   return userRequest({
     path: API_PREFIX + '/invite/info',
     method: 'GET',
+    requireExistingLogin: true,
   }).then(function (res) {
     if (!res.ok) return res;
     const body = res.data || {};
@@ -32,14 +33,14 @@ function fetchInviteInfo() {
 }
 
 /**
- * 新用户绑定邀请关系
+ * 绑定邀请关系（成功后服务端立即发放双方各 3 天会员，无打卡门槛）
  * @param {string} inviteCode 从分享链接带入的邀请码
  * 服务端错误码：
  *   SELF_INVITE          不能邀请自己
- *   ALREADY_BOUND        已绑定过邀请人（一个新人只能绑一次）
- *   NOT_NEW_USER         已有陪玩记录，仅新用户可参与
+ *   ALREADY_BOUND        已绑定过邀请人（一个账号只能绑一次）
  *   INVITE_CODE_INVALID  邀请码不存在或已失效
- *   INVITE_WINDOW_CLOSED 注册已满 7 天（窗口从注册时间起算），不能再绑定
+ *   USER_DISABLED        账号已被禁用
+ *   UNAUTHORIZED         用户不存在或已注销
  */
 function bindInviteCode(inviteCode) {
   const code = String(inviteCode || '').trim();
@@ -55,6 +56,7 @@ function bindInviteCode(inviteCode) {
     method: 'POST',
     data: { inviteCode: code },
     retry: 0,
+    requireExistingLogin: true,
   }).then(function (res) {
     if (!res.ok) {
       const error = res.error || {};
@@ -83,6 +85,7 @@ function fetchInviteProgress() {
   return userRequest({
     path: API_PREFIX + '/invite/progress',
     method: 'GET',
+    requireExistingLogin: true,
   }).then(function (res) {
     if (!res.ok) return res;
     const body = res.data || {};

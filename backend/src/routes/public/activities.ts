@@ -4,11 +4,14 @@ import { AppError, NotFoundError } from '../../lib/errors.js';
 import {
   EMPTY_ENTITLEMENTS,
   getUserIdFromRequest,
-  isThemeUnlocked,
   loadEffectiveEntitlements,
-  type EffectiveEntitlements,
-  type ThemeVisibilityLike,
 } from '../../lib/entitlement.js';
+import {
+  evaluateActivityAccess,
+  pricingLabel,
+  readActivityPricing,
+  readPricingMap,
+} from '../../lib/activity-pricing.js';
 
 interface ListQuery {
   page?: number;
@@ -20,7 +23,10 @@ interface ListQuery {
 /**
  * GET /api/public/activities
  * 小程序侧只读接口：仅返回审核通过（approved）的活动。
- * 数据库未配置时由错误处理器返回 503 DATABASE_UNAVAILABLE。
+ *
+ * 收费状态随列表一起返回（pricingType / pricingLabel），前端据此展示角标；
+ * 真正的参与权限**只在服务端**判定（详情、凭证签发、打卡三处统一调用
+ * evaluateActivityAccess），前端缓存不构成任何放行依据。
  */
 export async function publicActivityRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: ListQuery }>(
@@ -50,7 +56,7 @@ export async function publicActivityRoutes(app: FastifyInstance): Promise<void> 
         ...(request.query.category ? { category: request.query.category } : {}),
       };
 
-      const [items, total] = await Promise.all([
+      const [rows, total] = await Promise.all([
         prisma.activity.findMany({
           where,
           orderBy: { id: 'asc' },
@@ -69,6 +75,21 @@ export async function publicActivityRoutes(app: FastifyInstance): Promise<void> 
         }),
         prisma.activity.count({ where }),
       ]);
+
+      // 收费配置单独批量读取后合并（列表查询保持白名单不变）
+      const pricingMap = await readPricingMap(
+        prisma,
+        rows.map((row) => row.id),
+      );
+      const items = rows.map((row) => {
+        const pricing = pricingMap.get(row.id);
+        return {
+          ...row,
+          pricingType: pricing?.pricingType ?? null,
+          pricingThemeId: pricing?.pricingThemeId ?? null,
+          pricingLabel: pricingLabel(pricing?.pricingType ?? null),
+        };
+      });
 
       return { items, total, page, pageSize };
     },
@@ -100,47 +121,59 @@ export async function publicActivityRoutes(app: FastifyInstance): Promise<void> 
         throw new NotFoundError('活动不存在');
       }
 
-      // 1) 权限判断（只读主题关联的权限字段，绝不触碰完整内容）
-      //    付费判断统一基于 Theme.isPaid（不看 Activity.isVip）
-      const links = await prisma.themeActivity.findMany({
-        where: { activityId },
-        select: { theme: { select: { id: true, isPaid: true, status: true } } },
-      });
-      // 关联主题可能为空（异常数据），flatMap 直接剔除空值并把类型收窄为实际行类型
-      const linkedThemes: ThemeVisibilityLike[] = links.flatMap((link) =>
-        link.theme ? [link.theme] : [],
-      );
+      // 1) 收费配置 + 当前用户权益 → 统一权限判定
+      const pricing = await readActivityPricing(prisma, activityId);
+      const userId = getUserIdFromRequest(request.user);
+      const entitlements = userId
+        ? await loadEffectiveEntitlements(prisma, userId)
+        : EMPTY_ENTITLEMENTS;
 
-      if (linkedThemes.length === 0) {
-        // 2a) 无关联主题 → 按现有免费活动兼容策略，游客可看完整内容
-      } else {
-        const publishedThemes = linkedThemes.filter((theme) => theme.status === 'published');
-        // 2b) 只关联 offline 主题（无任何已发布主题）→ 不通过公开接口访问
-        if (publishedThemes.length === 0) throw new NotFoundError('活动不存在');
-
-        // 2c) 关联了已发布免费主题 → 游客可看完整内容（多主题时免费主题即可放行）
-        if (!publishedThemes.some((theme) => !theme.isPaid)) {
-          // 2d) 全部为已发布付费主题：须登录且拥有至少一个关联付费主题的有效权益
-          const userId = getUserIdFromRequest(request.user);
-          const entitlements: EffectiveEntitlements = userId
-            ? await loadEffectiveEntitlements(prisma, userId)
-            : EMPTY_ENTITLEMENTS;
-
-          const unlocked = publishedThemes.some((theme) => isThemeUnlocked(theme, entitlements));
-          if (!unlocked) {
-            throw new AppError(403, 'ENTITLEMENT_REQUIRED', '该活动属于付费主题，解锁后可查看完整内容');
-          }
+      // 1a) 付费主题活动的绑定主题必须仍然存在且已发布：
+      //     主题被下架/删除后该活动整体不再对外开放（等同未配置，避免脏配置泄露内容）；
+      //     该检查优先于权益判定：脏配置统一 404，而不是把「无权购买」暴露成 403
+      const pricingType = pricing?.pricingType ?? null;
+      const pricingThemeId = pricing?.pricingThemeId ?? null;
+      if (pricingType === 'theme' && pricingThemeId) {
+        const boundTheme = await prisma.theme.findUnique({
+          where: { id: pricingThemeId },
+          select: { status: true },
+        });
+        if (!boundTheme || boundTheme.status !== 'published') {
+          throw new NotFoundError('活动不存在');
         }
       }
 
-      // 3) 权限全部通过后才查询完整内容（未解锁用户永远不会触发这次查询）
+      const access = evaluateActivityAccess(
+        {
+          id: activityId,
+          reviewStatus: meta.reviewStatus,
+          pricingType,
+          pricingThemeId,
+        },
+        entitlements,
+      );
+      if (!access.allowed && access.code) {
+        throw new AppError(403, access.code, access.message);
+      }
+
+      // 2) 权限通过后才查询完整内容（未解锁用户永远不会触发这次查询）
       //    完整字段白名单：业务字段全量，审计字段一律不返回
       const activity = await prisma.activity.findUnique({
         where: { id: activityId },
         select: ACTIVITY_FULL_SELECT,
       });
       if (!activity) throw new NotFoundError('活动不存在');
-      return { activity };
+
+      return {
+        activity: {
+          ...activity,
+          pricingType: access.pricingType,
+          pricingThemeId: access.themeId,
+          pricingConfigured: access.pricingConfigured,
+          pricingLabel: pricingLabel(access.pricingType),
+          access: { allowed: true, code: null },
+        },
+      };
     },
   );
 }
@@ -149,7 +182,7 @@ export async function publicActivityRoutes(app: FastifyInstance): Promise<void> 
  * 完整内容字段白名单：
  *   - 包含 Activity 全部业务字段（含 steps/materials 等）
  *   - 排除内部审计信息：auditReason / isReviewed / reviewStatus
- *   - 详情路由在权益校验通过前不执行本查询之外的内容返回
+ *   - 收费字段不在此查询里（由 readActivityPricing 单独读取后合并，避免触碰白名单）
  */
 const ACTIVITY_FULL_SELECT = {
   id: true,

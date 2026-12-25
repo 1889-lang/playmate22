@@ -48,6 +48,18 @@ function loadStorage(wx) {
     module,
     exports: module.exports,
     require(p) {
+      // 账号分区依赖只提供最小桩：本文件只验证足迹本身的读写与幂等语义
+      if (p === './account-scope') {
+        return {
+          GUEST_SCOPE: 'guest',
+          getScope: () => 'guest',
+          isGuestScope: (s) => !s || s === 'guest',
+          toScope: (id) => (id ? 'u:' + id : 'guest'),
+          readScoped: () => null,
+          writeScoped: () => true,
+          removeScoped: () => false,
+        };
+      }
       throw new Error('storage.js 不应 require 外部模块: ' + p);
     },
     console,

@@ -1,9 +1,17 @@
 const activityApi = require('../../utils/activity-api');
 const themeApi = require('../../utils/theme-api');
-const recordsApi = require('../../utils/records-api');
-const { commitFootprint } = require('../../utils/footprint-commit');
 const { resolveCoverUrl } = require('../../utils/activity-cover');
 const { THEMES, THEME_RELATIONS } = require('../../data/themes');
+const vipModalPage = require('../../utils/vip-modal-page');
+const profileStore = require('../../utils/profile-store');
+const auth = require('../../utils/auth');
+const inviteStore = require('../../utils/invite-store');
+const inviteApi = require('../../utils/invite-api');
+const inviteFlow = require('../../utils/invite-flow');
+const activityShare = require('../../utils/activity-share');
+
+/** 活动分享落地页：详情页/打卡页分享均落回活动宝库，由其按 activityId 打开对应详情 */
+const ACTIVITY_SHARE_LANDING = '/pages/vault/vault';
 
 /** 分类展示顺序（与微信端现有五大领域一致） */
 const CATEGORY_ORDER = ['大运动', '精细动作', '感官认知', '语言交流', '社会情绪'];
@@ -40,10 +48,16 @@ Page({
     detailState: 'idle',
     detailMessage: '',
     detailCode: '',
-    detailActivityId: ''
+    detailActivityId: '',
+    // 统一会员购买弹窗
+    isVipModalOpen: false,
+    /** 本人邀请码（仅登录态异步获取，供「邀请好友一起玩」分享路径携带；游客为空） */
+    shareInviteCode: ''
   },
 
-  onLoad() {
+  onLoad(options) {
+    // 冷启动点分享卡片：暂存邀请码 + 记住要打开的活动
+    this.applyShareLanding(options);
     // 主题数据源状态：'local'（本地兜底）| 'api'（服务器主题 + 服务器活动关联）
     // 服务器数据成功前均为 null，页面行为与旧版完全一致
     this.themeSource = 'local';
@@ -270,6 +284,79 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }
+    // 兜底恢复 TabBar（onHide 已复位弹窗，此处防支付中断等异常导致的常驻隐藏）
+    vipModalPage.showTabBar(this);
+    // 已登录时获取本人邀请码，供「邀请好友一起玩」分享路径携带；游客不取码、不登录
+    const session = auth.getSession();
+    if (session && session.loggedIn) {
+      this.refreshShareInviteCode();
+    } else {
+      this.setData({ shareInviteCode: '' });
+    }
+    // 热启动补取分享落地参数（TabBar 页点分享卡片不重入 onLoad）
+    this.collectActivityShareLanding();
+    // 活动分享落地：打开对应活动详情（好友未登录也能看，登录后详情仍在）
+    this.consumePendingShareActivity();
+  },
+
+  /* ---------- 活动分享「邀请好友一起玩同款活动」（复用现有邀请体系） ---------- */
+
+  refreshShareInviteCode() {
+    const seq = (this._shareCodeSeq || 0) + 1;
+    this._shareCodeSeq = seq;
+    inviteApi.fetchInviteInfo().then((res) => {
+      if (this._shareCodeSeq !== seq) return;
+      if (res && res.ok && res.data && res.data.inviteCode) {
+        this.setData({ shareInviteCode: res.data.inviteCode });
+      }
+    });
+  },
+
+  applyShareLanding(query) {
+    const parsed = activityShare.parseShareQuery(query);
+    if (!parsed.activityId && !parsed.inviteCode) return;
+    const key = parsed.activityId + '|' + parsed.inviteCode;
+    if (this._shareLandingKey === key) return;
+    this._shareLandingKey = key;
+    if (parsed.inviteCode) inviteStore.stageCode(parsed.inviteCode);
+    this._pendingShareActivityId = parsed.activityId || '';
+    const session = auth.getSession();
+    if (session && session.loggedIn && parsed.inviteCode) {
+      inviteFlow.tryAutoBind();
+    }
+  },
+
+  collectActivityShareLanding() {
+    let query = null;
+    try {
+      if (typeof wx.getEnterOptionsSync === 'function') {
+        query = (wx.getEnterOptionsSync() || {}).query || null;
+      }
+    } catch (e) {}
+    if (!query) {
+      try {
+        const launch = typeof wx.getLaunchOptionsSync === 'function' ? wx.getLaunchOptionsSync() : null;
+        query = (launch && launch.query) || null;
+      } catch (e) {}
+    }
+    this.applyShareLanding(query);
+  },
+
+  consumePendingShareActivity() {
+    const id = this._pendingShareActivityId;
+    if (!id) return;
+    this._pendingShareActivityId = '';
+    this.loadActivityDetail(id);
+  },
+
+  /** 右上角菜单 / 详情页 / 拍立得三处分享入口共用 */
+  onShareAppMessage() {
+    const d = this.data;
+    const fromRecord = d.isPolaroidOpen && d.currentRecord;
+    const activity = fromRecord
+      ? { id: d.currentRecord.activityId, title: d.currentRecord.activityTitle, coverImage: d.currentRecord.coverImage }
+      : (d.selectedActivity || (d.filteredActivities && d.filteredActivities[0]) || {});
+    return activityShare.buildActivityShareContent(activity, d.shareInviteCode || '', ACTIVITY_SHARE_LANDING);
   },
 
   // 点选或取消主题选择（不影响已有的 selectedAge 与 selectedCategory 筛选状态）
@@ -472,21 +559,109 @@ Page({
     }
   },
 
+  /** 会员锁定玩法：关闭详情弹层，唤起统一会员购买弹窗（同时隐藏 TabBar） */
+  openVipModal() {
+    vipModalPage.open(this, { isModalOpen: false });
+  },
+
+  /**
+   * 锁定态统一入口（服务端 403 的 code 决定走向）：
+   *   - THEME_PURCHASE_REQUIRED → 提示购买主题（本期无真实购买入口，只做明确说明）
+   *   - 其余（MEMBERSHIP_REQUIRED 等）→ 唤起现有会员购买弹窗
+   */
+  handleLockAction() {
+    if (this.data.detailCode === 'THEME_PURCHASE_REQUIRED') {
+      wx.showModal({
+        title: '付费主题活动',
+        content: '该活动属于付费主题，需单独购买对应主题后参与，会员不自动包含主题权益。主题购买功能暂未开放，敬请期待。',
+        showCancel: false,
+        confirmText: '知道了'
+      });
+      return;
+    }
+    this.openVipModal();
+  },
+
+  /** 页面隐藏（如 switchTab 离开）：强制复位会员弹窗 + 恢复 TabBar，防止状态跨 Tab 残留 */
+  onHide() {
+    vipModalPage.forceCloseOnPageHide(this);
+  },
+
+  onUnload() {
+    vipModalPage.showTabBar(this);
+  },
+
+  handleCloseVipModal() {
+    vipModalPage.close(this);
+    // 组件在「会员已开通」提示展示后自动关闭；此时再加载原活动详情（已解锁可直接查看）
+    if (this._reloadDetailAfterVip) {
+      const id = this._reloadDetailAfterVip;
+      this._reloadDetailAfterVip = '';
+      if (id && id === this.data.detailActivityId) {
+        this.loadActivityDetail(id);
+      }
+    }
+  },
+
+  /** 支付成功且服务端确认到账：会员状态已由组件刷新，等待自动关闭后再刷新原页面数据 */
+  onVipPurchased() {
+    this._reloadDetailAfterVip = this.data.detailActivityId;
+  },
+
   handleSelectActivity(e) {
     const activityId = e.currentTarget.dataset.id;
-    // P1：进入活动即向服务端申请参与凭证，打卡时带上才能被判定为「有效游戏使用」
-    this.requestActivitySession(activityId);
+    // 打开卡片只是浏览玩法：不写任何记录、不产生任何进行中状态
     this.loadActivityDetail(activityId);
   },
 
-  /** 申请活动参与凭证：失败不影响陪玩，只是这条打卡不会被计入邀请进度 */
-  requestActivitySession(activityId) {
-    if (!activityId) return;
-    this._activitySessionId = null;
-    recordsApi.createActivitySession(activityId).then((res) => {
-      if (res && res.ok && res.data) {
-        this._activitySessionId = res.data.sessionId;
-      }
+  /**
+   * 记录这次陪玩：直接进入现有拍立得/心情反馈/打卡确认流程。
+   * 只生成待编辑的草稿记录，不写本地足迹、不建参与凭证、不记任何开始/结束时间。
+   * 真正的落库只发生在拍立得组件内用户点击「保存纪念卡」时。
+   */
+  handleRecordPlay(e) {
+    const detail = (e && e.detail) || {};
+    const act = detail.activity || this.data.selectedActivity;
+    if (!act) return;
+
+    // 建档门槛沿用原有规则（与是否登录无关，只读当前身份分区，不触发静默登录）
+    if (!profileStore.getProfile()) {
+      wx.showModal({
+        title: '先完善宝宝档案',
+        content: '记录陪玩前，需要先选择宝宝月龄，以便推荐合适的活动。无需登录，在本机即可完成。',
+        confirmText: '去建档',
+        confirmColor: '#62AD78',
+        success: (res) => {
+          if (res.confirm) wx.switchTab({ url: '/pages/profile/profile' });
+        }
+      });
+      return;
+    }
+
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+
+    // 打卡数据结构保持原样；时长/凭证相关字段留空，不再由开始/结束计时产生。
+    const record = {
+      id: 'footprint_' + Date.now(),
+      date: `${y}-${m}-${day}`,
+      activityId: act.id || '',
+      activityTitle: act.cleanTitle || act.title,
+      coverImage: act.coverImage,
+      durationMinutes: null,
+      durationSeconds: null,
+      totalCount: 1,
+      timestamp: Date.now(),
+      sessionId: ''
+    };
+
+    this.setData({
+      isModalOpen: false,
+      detailState: 'idle',
+      isPolaroidOpen: true,
+      currentRecord: record
     });
   },
 
@@ -503,24 +678,15 @@ Page({
     });
   },
 
-  handleClosePolaroid(e) {
-    const detail = (e && e.detail) || {};
-    const record = this.data.currentRecord;
-
-    // 防重复：遮罩与按钮可能先后各触发一次 close
+  /**
+   * 关闭拍立得弹窗：只收起弹层。未点「保存」就关闭一律不落库，
+   * 正式记录只由组件内 handleSaveFootprint 提交。
+   */
+  handleClosePolaroid() {
     this.setData({
       isPolaroidOpen: false,
       currentRecord: null
     });
-    if (!record) return;
-
-    // 与首页保持一致：本地成功 / 云端成功 / 云端失败三种结果各自播报
-    const finalRecord = {
-      ...record,
-      coverImage: detail.customPhoto || record.coverImage,
-      mood: detail.mood || record.mood || '😍 开心'
-    };
-    commitFootprint(finalRecord);
   },
 
   /** 封面加载完成：褪掉骨架占位 */
@@ -543,36 +709,4 @@ Page({
     this.setData({ coverStates: states });
   },
 
-  handleCompletePlay(e) {
-    const act = (e && e.detail && e.detail.activity) || this.data.selectedActivity;
-    if (!act) {
-      this.handleCloseModal();
-      return;
-    }
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-
-    const record = {
-      id: 'footprint_' + Date.now(),
-      date: `${y}-${m}-${day}`,
-      activityId: act.id || '',
-      activityTitle: act.cleanTitle || act.title,
-      coverImage: act.coverImage,
-      durationMinutes: 1,
-      totalCount: 1,
-      timestamp: Date.now(),
-      // 服务端签发的参与凭证：一条凭证只能用一次
-      sessionId: this._activitySessionId || ''
-    };
-    this._activitySessionId = null;
-
-    this.setData({
-      isModalOpen: false,
-      isPolaroidOpen: true,
-      currentRecord: record,
-      detailState: 'idle'
-    });
-  }
 });

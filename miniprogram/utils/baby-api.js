@@ -13,9 +13,11 @@ const { API_PREFIX } = require('../config/env');
 const { userRequest } = require('./user-request');
 
 function fetchBaby() {
+  // 浏览类只读：游客态短路，绝不为了"恢复档案"而静默拉起微信登录。
   return userRequest({
     path: API_PREFIX + '/baby',
     method: 'GET',
+    requireExistingLogin: true,
   }).then(function (res) {
     if (!res.ok) return { ok: false, data: null, error: res.error };
     const body = res.data || {};
@@ -59,6 +61,7 @@ function saveBaby(patch) {
     method: 'PUT',
     data: payload,
     retry: 0,
+    requireExistingLogin: true,
   }).then(function (res) {
     if (!res.ok) return { ok: false, data: null, error: res.error };
     const body = res.data || {};

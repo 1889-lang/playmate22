@@ -4,9 +4,12 @@
     <view class="baby-header">
       <view class="baby-avatar">👶</view>
       <view class="baby-meta">
-        <text class="baby-title">{{babyName ? babyName : '小芽芽'}} · {{babyAge !== null ? babyAge + '个月大' : '7个月大'}}</text>
+        <text class="baby-title">{{babyName ? babyName : '未命名宝宝'}} · {{babyAge !== null ? babyAge + '个月大' : '月龄待选择'}}</text>
         <text class="baby-subtitle">在爱与游戏中慢慢长大</text>
         <text class="sync-hint" wx:if="{{syncHint}}">{{syncHint}}</text>
+      </view>
+      <view wx:if="{{!loggedIn}}" class="auth-pill" bindtap="handleLogin">
+        <text>微信登录 ›</text>
       </view>
     </view>
 
@@ -17,7 +20,7 @@
           class="form-field" 
           type="text" 
           value="{{babyName}}" 
-          placeholder="例如：小芽芽" 
+          placeholder="例如：宝宝昵称" 
           bindinput="onNameInput"
         />
       </view>
@@ -34,120 +37,190 @@
   </view>
 
   <!-- 2. 玩伴权益中心（会员权益专用；邀请奖励统一放到下方邀请卡，避免同一规则重复表达） -->
-  <view class="warm-card rights-card" bindtap="openRightsDetail">
+  <view class="warm-card rights-card {{hasMembership ? 'rights-card-vip' : ''}}" bindtap="openRightsDetail">
     <view class="rights-top">
-      <view class="rights-badge">✨ 玩伴会员中心</view>
-      <text class="rights-status" catchtap="openMembership">{{memberStatusText}} ›</text>
+      <view class="rights-title-row">
+        <view class="rights-badge">✨ 玩伴会员中心</view>
+        <text class="vip-tag" wx:if="{{hasMembership}}">VIP 有效</text>
+      </view>
+      <text class="rights-status">权益说明 ›</text>
+    </view>
+    <view class="rights-validity-bar" wx:if="{{hasMembership}}">
+      <text class="rights-validity-dot">●</text>
+      <text class="rights-validity-text">{{memberValidityText}}</text>
     </view>
     <view class="rights-grid">
       <view class="rights-item">
         <text class="rights-num">全月龄</text>
-        <text class="rights-desc">会员畅玩全部活动</text>
+        <text class="rights-desc">会员畅玩会员专享活动</text>
       </view>
       <view class="rights-divider"></view>
       <view class="rights-item">
-        <text class="rights-num">全部主题</text>
-        <text class="rights-desc">会员期内自动解锁</text>
+        <text class="rights-num">专属玩法</text>
+        <text class="rights-desc">会员期内不限次畅玩</text>
       </view>
     </view>
     <view class="rights-banner" catchtap="openMembership">
-      <text class="banner-text">💚 开通会员 · 解锁全部会员活动与主题</text>
+      <text class="banner-icon">💚</text>
+      <text class="banner-text">{{memberEntryText}}</text>
       <text class="banner-arrow">›</text>
     </view>
     <view class="rights-banner" catchtap="openRedeemModal">
-      <text class="banner-text">🔑 输入兑换码 · 激活会员权益</text>
+      <text class="banner-icon">🔑</text>
+      <text class="banner-text">输入兑换码 · 激活会员权益</text>
       <text class="banner-arrow">›</text>
     </view>
   </view>
 
-  <!-- 2.5 邀请好友卡：标题 / 奖励说明 / 领取条件分层展示，避免重叠与重复 -->
+  <!-- 2.5 邀请好友卡：标题与规则入口左右分栏 / 奖励规则说明 / 邀请按钮 -->
   <view class="warm-card invite-card">
-    <text class="invite-title">🎁 邀请好友，双方各得 7 天会员</text>
-    <text class="invite-desc">分享给还没用过玩伴日历的新朋友，一起记录宝宝的陪伴时光。</text>
-
-    <view class="invite-rule">
-      <text class="invite-rule-label">领取条件</text>
-      <text class="invite-rule-text">好友通过你的分享注册后 7 天内，累计 3 天每天完成 1 次陪玩打卡，双方各自获得 7 天会员，时长自动顺延。</text>
+    <view class="invite-header">
+      <text class="invite-title">🎁 邀请好友成功注册，双方各得 3 天会员</text>
+      <view class="invite-rules-toggle" bindtap="openInviteRules" hover-class="invite-rules-toggle-hover">
+        <text class="invite-rules-toggle-text">邀请规则 ›</text>
+      </view>
     </view>
+    <text class="invite-desc">分享给还没用过玩伴日历的新朋友，好友成功注册后，你们双方各得 3 天会员。</text>
 
     <button class="invite-share-btn" open-type="share">
-      <text class="invite-share-text">📣 立即邀请好友</text>
+      <text class="invite-share-text">立即邀请好友</text>
     </button>
 
-    <!-- 统计：三项数字一行平铺，不做卡片堆叠；未登录时只留一行提示 -->
-    <view class="invite-stats" wx:if="{{inviteLoaded}}">
-      <view class="invite-stat">
-        <text class="invite-stat-num">{{inviteTotal}}</text>
-        <text class="invite-stat-label">已邀请</text>
-      </view>
-      <view class="invite-stat">
-        <text class="invite-stat-num">{{inviteInProgress}}</text>
-        <text class="invite-stat-label">进行中</text>
-      </view>
-      <view class="invite-stat">
-        <text class="invite-stat-num">{{inviteCompleted}}</text>
-        <text class="invite-stat-label">已完成</text>
-      </view>
-      <view class="invite-stat">
-        <text class="invite-stat-num">{{inviteMonthlyUsed}}/{{inviteMonthlyLimit}}</text>
-        <text class="invite-stat-label">本月奖励</text>
-      </view>
-    </view>
-    <view class="invite-stats" wx:else>
-      <text class="invite-stats-text muted">登录后可查看邀请进度与奖励</text>
-    </view>
-
-    <view class="invite-list" wx:if="{{inviteItems.length}}">
-      <view class="invite-row" wx:for="{{inviteItems}}" wx:key="index">
-        <text class="invite-friend">好友 {{item.inviteeMasked}}</text>
-        <view class="invite-progress">
-          <text class="invite-days {{item.statusClass === 'done' ? 'done' : ''}}">连续 {{item.validDaysCount}}/{{item.requiredDays}} 天</text>
-          <text class="invite-status {{item.statusClass}}">{{item.statusText}}</text>
-        </view>
-      </view>
-    </view>
-
-    <!-- 邀请规则收进可展开区域，首屏只保留核心信息 -->
-    <view class="invite-rules-toggle" bindtap="toggleInviteRules">
-      <text class="invite-rules-toggle-text">{{inviteRulesOpen ? '收起邀请规则 ▲' : '查看邀请规则 ▼'}}</text>
-    </view>
-    <view class="invite-rules-body" wx:if="{{inviteRulesOpen}}">
-      <text class="invite-rules-line">· 仅限从未注册过玩伴日历的新用户，同一好友只能计入一次</text>
-      <text class="invite-rules-line">· 「3 天打卡」指好友注册后 7 天内，累计 3 个自然日各完成至少 1 次有效陪玩打卡</text>
-      <text class="invite-rules-line">· 奖励自动发放，会员时长在原有基础上顺延，不会覆盖剩余天数</text>
-      <text class="invite-rules-line">· 每位用户每月最多可领取 3 次邀请奖励</text>
-      <text class="invite-rules-line">· 同一设备、同一微信号重复注册不计入邀请</text>
-    </view>
   </view>
 
-  <!-- 3. 合并后的统一服务与设置卡（客服 + 反馈 + 隐私，零重复） -->
+  <!-- 3b. 帮助与反馈卡：三个入口独立可点击，复用现有功能与事件 -->
   <view class="warm-card menu-card">
     <view class="menu-item">
       <view class="menu-left">
-        <view class="menu-dot green"></view>
+        <view class="menu-icon"><text class="icon-glyph">✆</text></view>
         <text class="menu-label">玩伴小助手 · 客服</text>
       </view>
-      <button class="mini-copy-btn" bindtap="copyWeChat">复制微信</button>
+      <view class="icon-copy-btn" bindtap="copyWeChat" aria-label="复制微信号"><view class="copy-rect-back"></view><view class="copy-rect-front"></view></view>
     </view>
 
     <view class="menu-divider"></view>
 
     <view class="menu-item" bindtap="openFeedback">
       <view class="menu-left">
-        <view class="menu-dot teal"></view>
+        <view class="menu-icon"><text class="icon-glyph">✎</text></view>
         <text class="menu-label">意见反馈与玩法许愿</text>
       </view>
       <text class="arrow">›</text>
     </view>
-    
+
     <view class="menu-divider"></view>
 
     <view class="menu-item" bindtap="openPrivacy">
       <view class="menu-left">
-        <view class="menu-dot amber"></view>
+        <view class="menu-icon"><text class="icon-glyph">▤</text></view>
         <text class="menu-label">用户协议与隐私保护</text>
       </view>
       <text class="arrow">›</text>
+    </view>
+  </view>
+
+  <!-- 已登录态底部轻量退出入口：不占卡片层级，低频操作稳妥收口 -->
+  <view class="footer-logout-box" wx:if="{{loggedIn}}">
+    <text class="footer-logout-btn" bindtap="handleLogout">退出登录</text>
+  </view>
+
+  <!-- 邀请规则弹窗：高度自适应 + 内容区滚动 + 底部固定「我知道了」，六条规则业务含义不变 -->
+  <view class="info-modal-mask" wx:if="{{showInviteRules}}" bindtap="closeInviteRules">
+    <view class="info-sheet" catchtap="preventBubble">
+      <view class="info-header">
+        <text class="info-title">邀请规则</text>
+        <view class="info-close" bindtap="closeInviteRules">✕</view>
+      </view>
+      <scroll-view scroll-y class="info-scroll">
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">好友通过你的邀请<text class="rule-em">成功注册</text>后，奖励立即自动发放</text>
+        </view>
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">邀请人与被邀请人<text class="rule-em">双方各得 3 天会员</text>，无需完成打卡、参与活动或完善宝宝档案</text>
+        </view>
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">奖励自动发放，会员时长在原有基础上<text class="rule-em">顺延 3 天</text>，不会覆盖剩余天数</text>
+        </view>
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">邀请奖励<text class="rule-em">不设每月次数上限</text>，每成功邀请一名好友<text class="rule-em">都各得 3 天</text></text>
+        </view>
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">每个邀请关系只发一次奖；作为受邀人获得的 3 天会员，不影响你之后作为邀请人的奖励资格</text>
+        </view>
+        <view class="rule-row">
+          <view class="rule-dot"></view>
+          <text class="rule-text">仅点击邀请链接不发奖，需好友成功注册并完成绑定；同一设备、同一微信号重复注册不计入邀请</text>
+        </view>
+      </scroll-view>
+      <view class="info-footer">
+        <button class="info-confirm-btn" bindtap="closeInviteRules">我知道了</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 玩伴权益说明弹窗：统一暖米白 + 大圆角 + 主色胶囊按钮，内容左对齐；胶囊文案沿用会员状态字段 -->
+  <view class="info-modal-mask" wx:if="{{showRightsModal}}" bindtap="closeRightsModal">
+    <view class="info-sheet" catchtap="preventBubble">
+      <view class="info-header">
+        <text class="info-title">玩伴权益说明</text>
+        <view class="info-close" bindtap="closeRightsModal">✕</view>
+      </view>
+      <scroll-view scroll-y class="info-scroll">
+        <view class="identity-badge">{{memberStatusText}}</view>
+        <view class="rights-sec">
+          <text class="rights-sec-title">免费体验版</text>
+          <text class="rights-sec-text">畅玩今日推荐与基础互动宝库。</text>
+        </view>
+        <view class="rights-sec">
+          <text class="rights-sec-title">玩伴会员</text>
+          <text class="rights-sec-text">有效期内不限次畅玩全月龄会员活动与专属玩法，新增活动自动解锁。</text>
+        </view>
+        <text class="rights-footnote">到期后恢复普通权限，已保存在本设备的成长足迹与宝宝档案仍可正常查看。</text>
+        <text class="rights-footnote rights-topic-note">* 独立付费专题需单独解锁，不包含在常规会员权益内</text>
+      </scroll-view>
+      <view class="info-footer">
+        <button class="info-confirm-btn" bindtap="closeRightsModal">我知道了</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 邀请新用户首次登录引导：一次性、可跳过；复用现有昵称输入与月龄弹窗，不新增档案系统 -->
+  <view class="guide-mask" wx:if="{{showBabyGuide}}" bindtap="skipBabyGuide">
+    <view class="guide-sheet" catchtap="preventBubble">
+      <view class="guide-hero">
+        <text class="guide-emoji">👶</text>
+        <text class="guide-title">先认识一下宝宝吧</text>
+        <text class="guide-desc">完善宝宝信息，为你推荐更适合当前月龄的亲子陪玩活动。</text>
+      </view>
+      <view class="guide-form">
+        <view class="form-row">
+          <text class="form-title">宝宝昵称（选填）</text>
+          <input
+            class="form-field"
+            type="text"
+            value="{{babyName}}"
+            placeholder="例如：宝宝昵称"
+            bindinput="onNameInput"
+          />
+        </view>
+        <view class="form-row">
+          <text class="form-title">宝宝目前多大</text>
+          <view class="age-selector" bindtap="openAgeModal">
+            <text class="age-highlight" wx:if="{{babyAge !== null}}">{{babyAge}} 个月大</text>
+            <text class="age-placeholder" wx:else>请选择宝宝月龄 (0-36个月)</text>
+            <text class="arrow">›</text>
+          </view>
+        </view>
+      </view>
+      <view class="guide-actions">
+        <button class="info-confirm-btn" bindtap="saveBabyGuide">保存宝宝档案</button>
+        <button class="guide-skip-btn" bindtap="skipBabyGuide">稍后再说</button>
+      </view>
     </view>
   </view>
 
@@ -163,47 +236,63 @@
         <view class="group-block">
           <text class="group-label">🌱 0-6个月（新生萌宝）</text>
           <view class="month-grid">
-            <block wx:for="{{[0,1,2,3,4,5,6]}}" wx:key="*this">
-              <view class="month-cell {{babyAge === item ? 'active' : ''}}" bindtap="selectMonth" data-month="{{item}}">
-                {{item === 0 ? '新生儿' : item + '个月'}}
-              </view>
-            </block>
+            <view
+              wx:for="{{monthGroup0}}"
+              wx:key="*this"
+              class="month-cell {{babyAge === item ? 'active' : ''}}"
+              catchtap="selectMonth"
+              data-month="{{item}}"
+            >{{item === 0 ? '新生儿' : item + '个月'}}</view>
           </view>
         </view>
 
         <view class="group-block">
           <text class="group-label">🧸 7-12个月（坐立爬行）</text>
           <view class="month-grid">
-            <block wx:for="{{[7,8,9,10,11,12]}}" wx:key="*this">
-              <view class="month-cell {{babyAge === item ? 'active' : ''}}" bindtap="selectMonth" data-month="{{item}}">
-                {{item}}个月
-              </view>
-            </block>
+            <view
+              wx:for="{{monthGroup1}}"
+              wx:key="*this"
+              class="month-cell {{babyAge === item ? 'active' : ''}}"
+              catchtap="selectMonth"
+              data-month="{{item}}"
+            >{{item}}个月</view>
           </view>
         </view>
 
         <view class="group-block">
           <text class="group-label">🎈 13-24个月（学步幼儿）</text>
           <view class="month-grid">
-            <block wx:for="{{[13,14,15,16,17,18,19,20,21,22,23,24]}}" wx:key="*this">
-              <view class="month-cell {{babyAge === item ? 'active' : ''}}" bindtap="selectMonth" data-month="{{item}}">
-                {{item}}个月
-              </view>
-            </block>
+            <view
+              wx:for="{{monthGroup2}}"
+              wx:key="*this"
+              class="month-cell {{babyAge === item ? 'active' : ''}}"
+              catchtap="selectMonth"
+              data-month="{{item}}"
+            >{{item}}个月</view>
           </view>
         </view>
 
         <view class="group-block">
           <text class="group-label">🚀 25-36个月（活力宝贝）</text>
           <view class="month-grid">
-            <block wx:for="{{[25,26,27,28,29,30,31,32,33,34,35,36]}}" wx:key="*this">
-              <view class="month-cell {{babyAge === item ? 'active' : ''}}" bindtap="selectMonth" data-month="{{item}}">
-                {{item}}个月
-              </view>
-            </block>
+            <view
+              wx:for="{{monthGroup3}}"
+              wx:key="*this"
+              class="month-cell {{babyAge === item ? 'active' : ''}}"
+              catchtap="selectMonth"
+              data-month="{{item}}"
+            >{{item}}个月</view>
           </view>
         </view>
       </scroll-view>
     </view>
   </view>
+
+  <!-- 统一会员购买弹窗（会员中心 / 开通会员 / 续费入口统一唤起） -->
+  <vip-modal
+    id="vipModal"
+    visible="{{isVipModalOpen}}"
+    bind:close="handleCloseVipModal"
+    bind:purchased="onVipPurchased"
+  />
 </view>

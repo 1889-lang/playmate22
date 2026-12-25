@@ -1,0 +1,149 @@
+<view class="report-page">
+
+  <!-- 记录不在本分区 / 记录已不存在：只给占位与返回，不生成无意义内容 -->
+  <view wx:if="{{blocked || !model || !model.ok}}" class="blocked-card">
+    <text class="blocked-icon">🌿</text>
+    <text class="blocked-title">这条记录不在这台设备上</text>
+    <text class="blocked-desc">换账号、卸载重装或清理过本机数据后，历史足迹可能不再可见。</text>
+    <view class="blocked-btn" bindtap="handleBack">返回成长足迹</view>
+  </view>
+
+  <block wx:else>
+    <!-- ========== 小报预览（进入页面即可见，零输入、零网络） ========== -->
+    <view class="preview-card">
+      <text class="preview-date">{{model.dateText}}</text>
+      <text class="preview-title">{{model.title}}</text>
+
+      <view class="preview-photo">
+        <image
+          wx:if="{{photoPath || (model.coverUrl && !coverFailed)}}"
+          class="preview-photo-img"
+          src="{{photoPath || model.coverUrl}}"
+          mode="aspectFill"
+          binderror="onImageError"
+        />
+        <view wx:else class="preview-photo-empty">
+          <text class="preview-photo-initial">{{model.activityInitial}}</text>
+          <text class="preview-photo-hint">这次没有配图</text>
+        </view>
+      </view>
+
+      <view class="section activity-section">
+        <text class="section-label">陪玩活动回顾</text>
+        <text class="activity-name">{{model.activityTitle}}</text>
+        <text wx:if="{{model.subtitle}}" class="activity-subtitle">{{model.subtitle}}</text>
+      </view>
+
+      <view wx:if="{{model.observation}}" class="section">
+        <text class="section-label">家长真实观察</text>
+        <text class="section-body">{{model.observation}}</text>
+      </view>
+
+      <view class="section">
+        <text class="section-label">陪伴小记</text>
+        <text class="section-body">{{model.companionNote}}</text>
+      </view>
+
+      <view wx:if="{{model.altPlayText}}" class="section">
+        <text class="section-label">下次可以试试</text>
+        <text class="section-body">{{model.altPlayText}}</text>
+      </view>
+
+      <view class="brand-row">
+        <image class="brand-qr" src="/assets/images/gh_qrcode.png" mode="aspectFit" />
+        <view class="brand-text">
+          <text class="brand-name">玩伴日历</text>
+          <text class="brand-slogan">把每一次陪伴，好好记下来</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ========== 可选项：都不填也能保存 ========== -->
+    <view class="editor-card">
+      <view class="editor-head">
+        <text class="editor-title">可选：加一张照片</text>
+        <text class="editor-sub">只用于这张小报，不会保存或上传</text>
+      </view>
+      <view class="photo-actions">
+        <view class="chip-btn" bindtap="handleChoosePhoto">选择照片</view>
+        <view wx:if="{{photoPath}}" class="chip-btn chip-btn-plain" bindtap="handleRemovePhoto">移除照片</view>
+      </view>
+
+      <view class="editor-head editor-head-gap">
+        <text class="editor-title">可选：写一句观察</text>
+        <text class="editor-sub">原文照录，自动保存在本机</text>
+      </view>
+      <textarea
+        class="observation-input"
+        value="{{observation}}"
+        bindinput="onObservationInput"
+        maxlength="200"
+        placeholder="想记一句就写一句，不填也可以"
+        placeholder-class="observation-placeholder"
+        auto-height
+      />
+
+      <view class="ai-card" wx:if="{{model.isApproved}}">
+        <view class="ai-head">
+          <text class="ai-title">AI 陪伴小记</text>
+          <text class="ai-badge">可选 · 测试版</text>
+        </view>
+        <text class="ai-desc">只改写「陪伴小记」，活动、观察原文和下次玩法保持不变。当前由服务端 Mock 生成，不会调用真实第三方。</text>
+        <text wx:if="{{aiNoteSource === 'mock'}}" class="ai-source">当前为 Mock 测试文案，不是真实 AI 结果</text>
+        <text wx:elif="{{aiNoteSource}}" class="ai-source">当前为服务端模型文案，不是 Mock</text>
+        <text wx:if="{{aiMessage}}" class="ai-message">{{aiMessage}}</text>
+        <view class="ai-actions">
+          <view class="chip-btn" bindtap="handleAiGenerate">{{aiLoading ? '生成中…' : (aiConsentActive ? '生成 AI 陪伴小记' : '授权并生成')}}</view>
+          <view wx:if="{{aiConsentActive}}" class="chip-btn chip-btn-plain" bindtap="handleRevokeAiConsent">撤回授权</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ========== 两个独立动作：保存图片 ≠ 分享小程序 ========== -->
+    <view class="action-row">
+      <button class="save-btn" bindtap="handleSave" disabled="{{saving}}">
+        {{saving ? '生成中…' : '保存图片'}}
+      </button>
+      <button class="share-btn" open-type="share">分享小程序</button>
+    </view>
+    <text class="share-hint">分享卡片只带一句固定问候，不带宝宝照片和你的记录</text>
+  </block>
+
+  <!-- 隐私授权提示层：与 polaroid-modal 同一套官方流程 -->
+  <view wx:if="{{showPrivacyModal}}" class="privacy-mask" catchtap="preventBubble">
+    <view class="privacy-card" catchtap="preventBubble">
+      <view class="privacy-title">隐私保护指引</view>
+      <view class="privacy-desc">
+        使用相册选图、保存图片到相册前，需要先了解并同意微信侧记录的《小程序用户隐私保护指引》。你也可以查看指引全文后再决定。
+      </view>
+      <view class="privacy-link" bindtap="handleOpenPrivacyContract">查看《小程序用户隐私保护指引》</view>
+      <button
+        class="privacy-agree-btn"
+        open-type="agreePrivacyAuthorization"
+        bindagreeprivacyauthorization="handleAgreePrivacy"
+      >同意并继续</button>
+      <view class="privacy-decline" bindtap="handleDeclinePrivacy">暂不使用</view>
+    </view>
+  </view>
+
+  <!-- AI 信息处理授权：不默认勾选，服务端再次校验 -->
+  <view wx:if="{{showAiConsentModal}}" class="privacy-mask" catchtap="preventBubble">
+    <view class="privacy-card" catchtap="preventBubble">
+      <view class="privacy-title">AI 陪伴小记授权</view>
+      <view class="privacy-desc">生成时，会将活动 ID、活动名称、活动设计目的，以及你主动填写的观察内容发送给 AI 服务，用于生成这一张小报的陪伴小记。不会发送宝宝姓名、头像、生日、照片或历史记录。当前测试环境由服务端 Mock 处理，不会调用真实第三方；接入真实服务前会再次告知。</view>
+      <label class="ai-check-row">
+        <checkbox value="agree" checked="{{aiAgreementChecked}}" bindchange="handleAiAgreementChange" color="#62AD78" />
+        <text>我已阅读并同意上述信息处理方式</text>
+      </label>
+      <button class="privacy-agree-btn" bindtap="handleAgreeAiConsent" disabled="{{!aiAgreementChecked || aiLoading}}">同意并生成</button>
+      <view class="privacy-decline" bindtap="handleDeclineAiConsent">暂不使用，继续本地小报</view>
+    </view>
+  </view>
+
+  <!-- 离屏导出画布：不参与页面布局 -->
+  <canvas
+    id="reportCanvas"
+    type="2d"
+    style="position: fixed; left: -9999px; top: -9999px; width: 375px; height: 750px;"
+  ></canvas>
+</view>

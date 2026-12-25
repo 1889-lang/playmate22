@@ -19,6 +19,8 @@
 const { API_PREFIX } = require('../config/env');
 const { userRequest } = require('./user-request');
 const { resolveAssetUrl } = require('./asset-url');
+const accountScope = require('./account-scope');
+const auth = require('./auth');
 
 const DEFAULT_PAGE_SIZE = 50;
 /** 拉取全量时最多翻页数，避免异常 total 造成无限请求 */
@@ -33,31 +35,70 @@ function toLocalDateString(date) {
   return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
 }
 
-/** 本地记录 → 服务器请求体 */
-function toServerPayload(record) {
+/**
+ * 取本地记录的真实完成时间
+ *
+ * 优先级：
+ *   1. timestamp：完成陪伴时写入的 Date.now() 毫秒，是真实完成时刻；历史记录也带这个字段，
+ *      直接沿用即可保留原时间，重复提交也不会漂移
+ *   2. date：只有本地日历日、没有 timestamp 的旧记录。取当地 00:00 是兼容方案——不编造
+ *      一个具体时刻，不会写成未来时间，转回本地日期仍是原日，北京时间自然日归并也不变
+ *   3. 当前时间：仅当上面两者都缺失或非法时兜底
+ */
+function resolveCompletedAt(rec) {
+  const raw = rec && rec.timestamp;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    const fromTimestamp = new Date(raw);
+    if (!Number.isNaN(fromTimestamp.getTime())) return fromTimestamp;
+  }
+
+  const dateStr = rec && rec.date;
+  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const parts = dateStr.split('-').map(Number);
+    const fromDate = new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+    // 防止 2026-02-30 这类非法日期被 JS 自动滚动到 3 月 2 日
+    if (!Number.isNaN(fromDate.getTime()) && toLocalDateString(fromDate) === dateStr) {
+      return fromDate;
+    }
+  }
+
+  return new Date();
+}
+
+/**
+ * 本地记录 → 服务器请求体
+ *
+ * @param {object} record
+ * @param {{verifyOnly?: boolean}} [options]
+ *   verifyOnly=true（未授权完整足迹云端保存时）：只上传邀请核验所需的最少字段——
+ *     activityTitle / activityId / playedAt / durationSeconds / legacyId / sessionId。
+ *     durationSeconds 是服务端判定「有效参与」的必需数据（时长达标），必须保留；
+ *     不上传 mood / coverImage / totalCount / durationMinutes 等完整足迹体验字段。
+ *     服务端仍会写一条最小打卡记录，新人资格、凭证消费、邀请进度逻辑完全不变。
+ */
+function toServerPayload(record, options) {
   const rec = record || {};
+  const opts = options || {};
+  const verifyOnly = opts.verifyOnly === true;
   const payload = {
     activityTitle: String(rec.activityTitle || '陪玩活动').slice(0, 120),
   };
 
   if (rec.activityId) payload.activityId = String(rec.activityId).slice(0, 16);
-  if (typeof rec.durationMinutes === 'number') payload.durationMinutes = rec.durationMinutes;
-  if (typeof rec.totalCount === 'number') payload.totalCount = rec.totalCount;
-  if (rec.mood) payload.mood = String(rec.mood).slice(0, 64);
-  if (rec.coverImage) payload.coverImage = String(rec.coverImage).slice(0, 255);
-
-  // 打卡时间：优先用本地记录的 date（当天中午，避免时区跨日），其次 timestamp
-  if (rec.date && /^\d{4}-\d{2}-\d{2}$/.test(rec.date)) {
-    const parts = rec.date.split('-');
-    payload.playedAt = new Date(
-      Number(parts[0]),
-      Number(parts[1]) - 1,
-      Number(parts[2]),
-      12, 0, 0, 0,
-    ).toISOString();
-  } else if (typeof rec.timestamp === 'number') {
-    payload.playedAt = new Date(rec.timestamp).toISOString();
+  // 本次计时秒数：服务端判定「有效参与」必需（停留达到活动设计下限），必须带上
+  if (typeof rec.durationSeconds === 'number' && rec.durationSeconds >= 0) {
+    payload.elapsedSeconds = Math.floor(rec.durationSeconds);
   }
+  if (!verifyOnly) {
+    // 以下为完整足迹体验字段：仅在用户明确授权云端保存后上传
+    if (typeof rec.durationMinutes === 'number') payload.durationMinutes = rec.durationMinutes;
+    if (typeof rec.totalCount === 'number') payload.totalCount = rec.totalCount;
+    if (rec.mood) payload.mood = String(rec.mood).slice(0, 64);
+    if (rec.coverImage) payload.coverImage = String(rec.coverImage).slice(0, 255);
+  }
+
+  // 打卡时间：真实完成时刻（timestamp）优先；旧记录只有 date 时取当地零点；都非法才用当前时间
+  payload.playedAt = resolveCompletedAt(rec).toISOString();
 
   // legacyId 作为幂等键：本地 id 合法时才带上
   if (rec.id && /^[A-Za-z0-9_-]{1,64}$/.test(String(rec.id))) {
@@ -112,9 +153,11 @@ function fetchRecords(options) {
   if (opts.dateFrom) params.push('dateFrom=' + encodeURIComponent(opts.dateFrom));
   if (opts.dateTo) params.push('dateTo=' + encodeURIComponent(opts.dateTo));
 
+  // 足迹列表拉取只用于展示：游客态短路，绝不为了"同步足迹"而静默拉起微信登录。
   return userRequest({
     path: API_PREFIX + '/records?' + params.join('&'),
-    method: 'GET'
+    method: 'GET',
+    requireExistingLogin: true
   }).then(function (res) {
     if (!res.ok) return { ok: false, data: null, error: res.error };
     const reason = validateListPayload(res.data);
@@ -158,8 +201,12 @@ function fetchAllRecords() {
   });
 }
 
-/** 上传一条本地足迹（幂等：同一 legacyId 重复提交服务器只保留一条） */
-function createRecord(record) {
+/**
+ * 上传一条本地足迹（幂等：同一 legacyId 重复提交服务器只保留一条）
+ * @param {object} record
+ * @param {{verifyOnly?: boolean}} [options] verifyOnly=true 时仅上传邀请核验必需字段
+ */
+function createRecord(record, options) {
   if (!record || !record.activityTitle) {
     return Promise.resolve({
       ok: false,
@@ -167,10 +214,19 @@ function createRecord(record) {
       error: { type: 'invalid', message: '记录内容不完整' }
     });
   }
+  // 未登录（或登录态不可识别）时不允许发起任何写入：本地数据保持在本机
+  const session = auth.getSession();
+  if (!session || !session.loggedIn) {
+    return Promise.resolve({
+      ok: false,
+      data: null,
+      error: { type: 'auth', message: '未登录，记录仅保存在本机' }
+    });
+  }
   return userRequest({
     path: API_PREFIX + '/records',
     method: 'POST',
-    data: toServerPayload(record),
+    data: toServerPayload(record, options),
     retry: 0
   }).then(function (res) {
     if (!res.ok) return { ok: false, data: null, error: res.error };
@@ -190,17 +246,35 @@ function createRecord(record) {
 
 /**
  * 申请活动参与凭证（P1）
- * 用户点开活动/开始陪玩时调用；失败不影响活动浏览，只是这条打卡不会被算作有效使用。
+ *
+ * 只在用户真正点击「开始陪伴」时调用；失败不影响活动浏览。
+ *
+ * fresh=true（开始陪伴必带）：
+ *   服务端必须签发**全新**凭证，不复用之前未消费的凭证。
+ *   旧行为（复用 2 小时内未消费凭证）会让「之前只浏览过、现在才开始」的
+ *   陪伴时长按首次打开时间计算，产生 100 分钟这类虚假时长。
+ *
+ * @param {string} activityId
+ * @param {{fresh?: boolean}} [options]
  */
-function createActivitySession(activityId) {
+function createActivitySession(activityId, options) {
   if (!activityId) {
     return Promise.resolve({ ok: false, data: null, error: { type: 'invalid', message: '缺少活动 ID' } });
   }
+  const opts = options || {};
+  const payload = { activityId: String(activityId).slice(0, 16) };
+  if (opts.fresh === true) payload.fresh = true;
+
+  // 游客规则（2026-11-18）：服务端活动凭证依赖用户身份，游客态不申请、更不为此静默登录。
+  // requireExistingLogin=true 时 user-request 在本地无有效登录态会直接短路返回 {ok:false}，
+  // 不会调用 wx.login，也不发出注定失败的请求。游客仍可本地计时、本地保存足迹；
+  // 已登录用户此选项不影响原有凭证申请与有效打卡核验链路。
   return userRequest({
     path: API_PREFIX + '/activity-sessions',
     method: 'POST',
-    data: { activityId: String(activityId).slice(0, 16) },
-    retry: 0
+    data: payload,
+    retry: 0,
+    requireExistingLogin: true
   }).then(function (res) {
     if (!res.ok) return { ok: false, data: null, error: res.error };
     const body = res.data || {};
@@ -235,22 +309,41 @@ function isFatalSyncError(error) {
 }
 
 /**
- * 游客期本地足迹批量迁移（P2）
+ * 本地足迹批量上传（只上传"归属明确等于当前账号"的记录）
  *
- *   - 先拉云端全量，算出「云端没有的」本地记录，只上传这部分
+ * 跨账号安全规则（2026-11-18）：
+ *   - 未登录 / guest 分区：一条都不上传，直接返回 skipped
+ *   - record.ownerKey 必须等于当前账号分区，缺省（旧记录）、'guest'、其他账号一律不上传
+ *   - 已由其他账号同步过的记录同样跳过
+ *   - 跳过的记录原样保留在本地，绝不删除、不改归属
  *   - legacyId = 本地 id：并发/重复登录也不会产生重复记录
  *   - 逐条顺序上传，遇到网络/登录类错误立即停止，剩余记录保留在本地等下次重试
- *   - 其它账号留下的本地记录（syncOwner 不同）不上传，避免把别人数据迁到自己账号
  *
- * @param {{records?: Array, ownerKey?: string, onUploaded?: Function}} options
+ * @param {{records?: Array, scope?: string, ownerKey?: string, onUploaded?: Function}} options
  */
 function uploadLocalFootprints(options) {
   const opts = options || {};
   const records = Array.isArray(opts.records) ? opts.records : [];
-  const ownerKey = opts.ownerKey ? String(opts.ownerKey) : '';
+  const scope = opts.scope
+    ? String(opts.scope)
+    : (opts.ownerKey ? accountScope.toScope(opts.ownerKey) : accountScope.getScope());
 
   if (records.length === 0) {
-    return Promise.resolve({ ok: true, uploaded: 0, failed: 0, skipped: 0, total: 0, stopped: false });
+    return Promise.resolve({ ok: true, uploaded: 0, failed: 0, skipped: 0, unattributed: 0, total: 0, stopped: false });
+  }
+
+  // 游客 / 登录态不可识别：本地足迹属于本机，不自动归到任何账号名下
+  if (accountScope.isGuestScope(scope)) {
+    return Promise.resolve({
+      ok: false,
+      uploaded: 0,
+      failed: 0,
+      skipped: records.length,
+      unattributed: countUnattributed(records),
+      total: records.length,
+      stopped: false,
+      error: { type: 'auth', message: '未登录，本地足迹不会上传' }
+    });
   }
 
   return fetchAllRecords().then(function (cloud) {
@@ -260,6 +353,7 @@ function uploadLocalFootprints(options) {
         uploaded: 0,
         failed: 0,
         skipped: 0,
+        unattributed: countUnattributed(records),
         total: records.length,
         stopped: false,
         error: (cloud && cloud.error) || { type: 'unknown', message: '云端记录拉取失败' }
@@ -274,8 +368,10 @@ function uploadLocalFootprints(options) {
     const pending = records.filter(function (record) {
       if (!record || !record.id || !record.activityTitle) return false;
       if (known[String(record.id)]) return false;
+      // 归属必须明确属于当前账号：旧记录（无 ownerKey）与游客记录都不上传
+      if (!record.ownerKey || String(record.ownerKey) !== scope) return false;
       // 已是别的账号同步过的本地记录：不上传，避免跨账号串数据
-      if (record.syncOwner && ownerKey && String(record.syncOwner) !== ownerKey) return false;
+      if (record.syncOwner && String(record.syncOwner) !== scope) return false;
       return true;
     });
 
@@ -308,11 +404,19 @@ function uploadLocalFootprints(options) {
         uploaded: uploaded,
         failed: failed,
         skipped: records.length - pending.length,
+        unattributed: countUnattributed(records),
         total: records.length,
         stopped: stopped
       };
     });
   });
+}
+
+/** 归属未知的旧记录数量（只统计，不修改） */
+function countUnattributed(records) {
+  return (records || []).filter(function (record) {
+    return record && !record.ownerKey;
+  }).length;
 }
 
 module.exports = {

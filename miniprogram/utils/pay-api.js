@@ -72,7 +72,9 @@ function fetchProducts() {
 
 /** 我的会员状态（需登录） */
 function fetchMembershipStatus() {
-  return userRequest({ path: API_PREFIX + '/membership/status', method: 'GET' }).then(function (res) {
+  // 会员状态只用于展示：游客态直接短路，绝不为了展示而静默登录。
+  // 购买成功后的状态刷新发生在已登录链路中，不受影响。
+  return userRequest({ path: API_PREFIX + '/membership/status', method: 'GET', requireExistingLogin: true }).then(function (res) {
     if (!res.ok) return res;
     const body = res.data || {};
     // 内部体验商品：服务端只对白名单账号返回，未授权一律为 null，前端不渲染入口

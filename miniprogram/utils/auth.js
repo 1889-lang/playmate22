@@ -20,6 +20,39 @@ const EXPIRY_SKEW_MS = 30 * 1000;
 /** 正在进行的登录流程（并发复用） */
 let pendingLogin = null;
 
+/**
+ * 登录成功订阅者（2026-11-20 邀请链路补齐）
+ *
+ * 用途：邀请绑定需要在「首次微信登录取得令牌后」立即自动执行。
+ * 这里只做事件广播，不 require 任何 invite 模块，避免循环依赖
+ * （invite-api → user-request → auth）。由 app.js / profile.js 加载
+ * utils/invite-flow.js 完成订阅注册。
+ *
+ * 仅在真实发生 wx.login → 换 token 成功（非缓存命中）时广播，
+ * 确保「普通用户主动搜索后首次登录」若没有暂存邀请码也不会误触发绑定。
+ */
+const loginSuccessListeners = [];
+
+function onLoginSuccess(listener) {
+  if (typeof listener !== 'function') return function () {};
+  loginSuccessListeners.push(listener);
+  return function () {
+    const i = loginSuccessListeners.indexOf(listener);
+    if (i >= 0) loginSuccessListeners.splice(i, 1);
+  };
+}
+
+function emitLoginSuccess(loginResult) {
+  // 复制一份再遍历，避免订阅者在回调里增删订阅导致遍历异常；单个订阅者异常不影响其它
+  loginSuccessListeners.slice().forEach(function (fn) {
+    try {
+      fn(loginResult);
+    } catch (e) {
+      // 订阅者内部已自行兜底，这里再兜一层，绝不让回调异常影响登录结果
+    }
+  });
+}
+
 function getToken() {
   try {
     const token = wx.getStorageSync(TOKEN_KEY);
@@ -36,6 +69,28 @@ function getUser() {
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * 当前登录身份（本地可判定部分，账号数据分区的唯一依据）
+ *
+ * 规则：
+ *   - 只认 pm_token（未过期）+ pm_user.id 两者同时成立
+ *   - token 缺失 / 已过期 / 拿不到 userId → loggedIn=false，调用方必须按游客处理
+ *   - 绝不使用 pm_active_uid 这类历史键作为身份凭据：
+ *     它可能指向已退出或已切换的账号，只能作为历史记录保留，不能代表当前登录人
+ *
+ * @returns {{loggedIn: boolean, userId: string, reason: string}}
+ */
+function getSession() {
+  const token = getToken();
+  if (!token) return { loggedIn: false, userId: '', reason: 'no-token' };
+  if (isExpired(token)) return { loggedIn: false, userId: '', reason: 'expired' };
+  const user = getUser();
+  const rawId = user && (user.id || user.userId);
+  const userId = rawId === undefined || rawId === null ? '' : String(rawId).trim();
+  if (!userId) return { loggedIn: false, userId: '', reason: 'no-user' };
+  return { loggedIn: true, userId: userId, reason: '' };
 }
 
 function saveSession(token, user) {
@@ -144,6 +199,11 @@ function startLogin() {
   return fetchWxCode().then((codeRes) => {
     if (!codeRes.ok) return { ok: false, token: '', user: null, error: codeRes.error };
     return loginByCode(codeRes.code);
+  }).then((result) => {
+    // 真实登录成功（非缓存命中）才广播：供邀请链路在取得令牌后立即尝试自动绑定。
+    // 广播是同步的、异常被吞掉，不改变登录结果。
+    if (result && result.ok) emitLoginSuccess(result);
+    return result;
   });
 }
 
@@ -188,8 +248,10 @@ function ensureLogin(options) {
 
 module.exports = {
   ensureLogin,
+  onLoginSuccess,
   getToken,
   getUser,
+  getSession,
   clearToken,
   TOKEN_KEY,
   USER_KEY,

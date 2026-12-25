@@ -40,12 +40,29 @@ function __resetLoginCooldown() {
  * @returns {Promise<{ok:boolean,data:any,error:object|null}>}
  */
 function userRequest(options) {
+  const opts = options || {};
+
   if (isLoginBlocked()) {
     return Promise.resolve({
       ok: false,
       data: null,
       error: { type: 'auth-unavailable', retryable: false, message: loginBlockedReason },
     });
+  }
+
+  // 浏览/展示类请求（requireExistingLogin=true）：仅当本地已有有效登录态时才发。
+  // 游客态直接短路，绝不为了"看会员状态/看档案/看足迹"而静默拉起 wx.login。
+  // 只有用户主动进入登录流程（会员购买 pay-api.purchase）才应触发登录，那条链路
+  // 不传本选项，行为保持不变。
+  if (opts.requireExistingLogin === true) {
+    const session = auth.getSession();
+    if (!session || !session.loggedIn) {
+      return Promise.resolve({
+        ok: false,
+        data: null,
+        error: { type: 'auth', code: 'NO_LOGIN', retryable: false, message: '未登录' },
+      });
+    }
   }
 
   // ensureLogin 内部会校验 token 是否存在与是否过期；有有效 token 时不产生任何网络请求

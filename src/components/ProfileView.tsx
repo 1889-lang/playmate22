@@ -30,7 +30,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const customerWeChat = 'wanbandaili_helper';
+  const customerWeChat = 'HiChengchen01';
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

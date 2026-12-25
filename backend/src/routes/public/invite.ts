@@ -6,10 +6,8 @@ import {
   ensureInviteCode,
   expireOverdueInvites,
   inviteDeadlineFrom,
-  INVITE_MONTHLY_LIMIT,
-  INVITE_REQUIRED_DAYS,
+  rewardOnBind,
   INVITE_REWARD_DAYS,
-  INVITE_TASK_DAYS,
   retryPendingInviteRewards,
   shanghaiMonthRange,
   type InviteTxClient,
@@ -24,12 +22,12 @@ const INVITE_CODE_PATTERN = /^[A-Z0-9]{4,16}$/;
  *   POST /api/public/invite/bind      新用户绑定邀请关系
  *   GET  /api/public/invite/progress  我邀请的好友与任务进度
  *
- * 边界：
+ * 边界（2026-11-20 最终规则，覆盖此前所有打卡方案）：
  *   - inviterId / inviteeId 只来自服务端身份与库内数据，绝不信任前端传值
- *   - 新人资格：未绑定过邀请 + 无任何打卡记录（不设注册时长门槛）
- *   - 任务窗口：新人注册时间起 7×24 小时（users.created_at + 7d），与绑定时间无关
- *   - 达标口径：窗口内「连续 3 个自然日」有效使用（P4），有效使用只认服务端参与凭证
- *   - 双方各得 7 天：邀请人受每月 3 次额度约束，被邀请人不受额度影响
+ *   - 成功注册且邀请关系有效绑定后立即发奖：双方各得 3 天会员，无任何打卡门槛
+ *   - 仅点击邀请链接不绑定、不发奖；必须登录后通过本接口绑定成功才触发
+ *   - 幂等：inviteeId 全局唯一 + 每条邀请关系只发一次；不限制邀请人每月获奖次数
+ *   - 双方会员有效期均顺延 3 天，不覆盖已有剩余时间
  *   - 绑定/进度全部为服务端数据，前端只读
  */
 export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
@@ -65,13 +63,9 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
       totalInvited,
       inProgressCount,
       completedCount,
+      // 仅作展示统计：本月已获得的邀请奖励次数（不再有上限，也不参与任何发放判断）
       monthlyRewardUsed,
-      monthlyRewardLimit: INVITE_MONTHLY_LIMIT,
-      monthlyRewardRemaining: Math.max(0, INVITE_MONTHLY_LIMIT - monthlyRewardUsed),
-      taskDays: INVITE_TASK_DAYS,
-      requiredDays: INVITE_REQUIRED_DAYS,
-      /** 连续 N 个自然日有效使用才算达标（P4） */
-      consecutive: true,
+      rewardDays: INVITE_REWARD_DAYS,
     };
   });
 
@@ -121,26 +115,23 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError(400, 'SELF_INVITE', '不能邀请自己');
       }
 
-      // 3) 新人资格判定：无任何打卡记录（不设注册时长门槛）
+      // 3) 确认被邀请人已成功注册且账号有效。
+      //    本接口有 authenticateUser 前置（有效 typ=user 令牌），这里再查库确认用户真实存在、
+      //    status=active，作为「成功注册」的服务端凭据。不再要求打卡记录、活动或宝宝档案。
       const invitee = await prisma.user.findUnique({
         where: { id: inviteeId },
-        select: { createdAt: true },
+        select: { createdAt: true, status: true },
       });
       if (!invitee) throw new AppError(401, 'UNAUTHORIZED', '用户不存在或已注销');
-      const recordCount = await prisma.activityRecord.count({ where: { userId: inviteeId } });
-      if (recordCount > 0) {
-        throw new AppError(403, 'NOT_NEW_USER', '已有陪玩记录，仅新用户可参与邀请活动');
+      if ((invitee.status as string) !== 'active') {
+        throw new AppError(403, 'USER_DISABLED', '账号已被禁用，无法参与邀请活动');
       }
 
-      // 4) 窗口判定：7×24 小时从新人注册时间起算，不是从绑定时间起算
-      const createdAt = invitee.createdAt as Date;
-      const deadlineAt = inviteDeadlineFrom(createdAt);
+      // 4) 绑定（inviteeId 唯一约束兜底并发）。
+      //    deadlineAt 仅为兼容历史字段/后台展示而写入，新规则不再有 7 天窗口门槛。
       const now = new Date();
-      if (now.getTime() >= deadlineAt.getTime()) {
-        throw new AppError(403, 'INVITE_WINDOW_CLOSED', '注册已满 7 天，无法再参与邀请活动');
-      }
-
-      // 5) 绑定（inviteeId 唯一约束兜底并发）
+      const deadlineAt = inviteDeadlineFrom(invitee.createdAt as Date);
+      let recordId: string;
       try {
         const record = await prisma.inviteRecord.create({
           data: {
@@ -153,15 +144,7 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
             status: 'pending',
           },
         });
-        return {
-          invite: {
-            id: record.id as string,
-            status: record.status as string,
-            boundAt: record.boundAt as Date,
-            deadlineAt: record.deadlineAt as Date,
-            validDaysCount: 0,
-          },
-        };
+        recordId = record.id as string;
       } catch (error) {
         const err = error as { code?: string };
         if (err.code === 'P2002') {
@@ -169,6 +152,30 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
         }
         throw error;
       }
+
+      // 5) 注册成功且关系有效绑定 → 立即发奖（双方各 3 天）。
+      //    幂等/顺延/失败补偿沿用 completeInviteAndReward；发奖失败不回滚已建立的绑定关系，
+      //    交由待发奖任务补偿重试。返回发奖结果供前端提示。
+      const reward = await rewardOnBind(prisma, recordId);
+      const finalRecord = await prisma.inviteRecord.findFirst({
+        where: { id: recordId },
+        select: { status: true, rewardedAt: true, inviterRewarded: true },
+      });
+      return {
+        invite: {
+          id: recordId,
+          status: (finalRecord?.status as string) ?? 'completed',
+          boundAt: now,
+          deadlineAt,
+          validDaysCount: 0,
+        },
+        reward: {
+          rewarded: reward.rewarded,
+          inviteeRewarded: reward.inviteeRewarded === true,
+          deferred: reward.deferred,
+          days: INVITE_REWARD_DAYS,
+        },
+      };
     },
   );
 
@@ -208,7 +215,7 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
     const tasks = await getInviteOps(prisma as unknown as RawSqlClient).rewardTask.listByInviter(payload.sub);
     const taskMap = new Map<string, InviteRewardTaskRow>(tasks.map((t) => [t.inviteRecordId, t]));
 
-    // 被邀请人是否已拿到自己的 7 天（每条约 1 次 count，邀请条数有限，代价可忽略）
+    // 被邀请人是否已拿到自己的 3 天（每条约 1 次 count，邀请条数有限，代价可忽略）
     const inviteeRewardedFlags = await Promise.all(
       items.map(async (row) => {
         const n = await prisma.vipGrantLog.count({
@@ -237,7 +244,7 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
           rewardedAt: row.rewardedAt as Date | null,
           inviterRewarded: rewarded,
           inviterSkipReason: skipReason,
-          /** 被邀请人（好友）是否已获得 7 天会员：与邀请人额度无关 */
+          /** 被邀请人（好友）是否已获得 3 天会员：与邀请人额度无关 */
           inviteeRewarded: inviteeRewardedFlags[index] === true,
           /** none=未到发奖阶段；pending=待发放；success；skipped；failed=待重试 */
           rewardState: task ? task.state : rewarded ? 'success' : skipReason ? 'skipped' : 'none',
@@ -247,13 +254,9 @@ export async function publicInviteRoutes(app: FastifyInstance): Promise<void> {
         };
       }),
       total: items.length,
+      // 仅作展示统计：本月已获得的邀请奖励次数（不再有上限，也不参与任何发放判断）
       monthlyRewardUsed,
-      monthlyRewardLimit: INVITE_MONTHLY_LIMIT,
-      monthlyRewardRemaining: Math.max(0, INVITE_MONTHLY_LIMIT - monthlyRewardUsed),
-      requiredDays: INVITE_REQUIRED_DAYS,
       rewardDays: INVITE_REWARD_DAYS,
-      /** 连续 N 个自然日有效使用才算达标（P4） */
-      consecutive: true,
     };
   });
 }

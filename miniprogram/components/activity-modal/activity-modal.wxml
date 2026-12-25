@@ -1,5 +1,6 @@
 <view wx:if="{{visible}}" class="modal-overlay" catchtouchmove="preventProp" bindtap="handleClose">
   <view class="sheet-container" catchtap="preventProp">
+    <!-- 1. 固定头部 -->
     <view class="sheet-header">
       <view class="title-meta">
         <text class="activity-title">{{activity.title}}</text>
@@ -8,14 +9,18 @@
       <view class="round-icon-btn" bindtap="handleClose">✕</view>
     </view>
 
+    <!-- 非正常内容态（loading / locked / notfound / error） -->
     <view class="detail-state" wx:if="{{state === 'loading'}}">
       <text class="detail-state-icon">⏳</text>
       <text class="detail-state-title">正在加载玩法详情…</text>
     </view>
     <view class="detail-state" wx:elif="{{state === 'locked'}}">
-      <text class="detail-state-icon">🔒</text>
-      <text class="detail-state-title">{{stateMessage || '该活动属于付费主题，解锁后可查看完整内容'}}</text>
-      <text class="detail-state-desc">解锁对应主题后，即可查看完整玩法步骤与陪伴提示。</text>
+      <text class="detail-state-icon">{{lockCode === 'THEME_PURCHASE_REQUIRED' ? '🧸' : '🔒'}}</text>
+      <text class="detail-state-title">{{stateMessage || (lockCode === 'THEME_PURCHASE_REQUIRED' ? '该活动属于付费主题，购买后可参与' : '该活动为会员专享，开通会员后可参与')}}</text>
+      <text class="detail-state-desc">{{lockCode === 'THEME_PURCHASE_REQUIRED' ? '付费主题需单独购买（会员不自动包含），购买后即可参与。' : '开通会员即可解锁全部会员活动与专属玩法。'}}</text>
+      <view class="state-unlock-btn" catchtap="onUnlockTap">
+        <text class="state-unlock-text">{{lockCode === 'THEME_PURCHASE_REQUIRED' ? '购买主题参与' : '开通会员解锁'}}</text>
+      </view>
     </view>
     <view class="detail-state" wx:elif="{{state === 'notfound'}}">
       <text class="detail-state-icon">🍂</text>
@@ -28,35 +33,44 @@
         <text class="state-retry-text">重新加载</text>
       </view>
     </view>
+
+    <!-- 2. 正常内容态：中间自由滚动 + 底部固定双按钮操作栏 -->
     <block wx:else>
-      <view class="offline-hint" wx:if="{{stateMessage}}">
-        <text class="offline-hint-text">{{stateMessage}}</text>
-      </view>
+      <scroll-view scroll-y class="sheet-scroll">
+        <view class="offline-hint" wx:if="{{stateMessage}}">
+          <text class="offline-hint-text">{{stateMessage}}</text>
+        </view>
 
-      <view class="illustration-frame">
-        <image class="cover-art" src="{{activity.coverImage || activity.illustrationUrl || activity.image}}" mode="aspectFill" />
-      </view>
+        <view class="illustration-frame">
+          <image class="cover-art" src="{{activity.coverImage || activity.illustrationUrl || activity.image}}" mode="aspectFill" />
+        </view>
 
-      <view class="steps-section">
-        <text class="section-badge">极简三步法</text>
-        <view class="step-row" wx:for="{{activity.steps}}" wx:key="index">
-          <view class="step-number">{{index + 1}}</view>
-          <view class="step-text-wrap">
-            <text class="step-bold" wx:if="{{item.title}}">{{item.title}}：</text>
-            <text class="step-bold" wx:elif="{{item.bold}}">{{item.bold}}：</text>
-            <text class="step-desc">{{item.description || item.desc || item}}</text>
+        <view class="steps-section">
+          <text class="section-badge">极简三步法</text>
+          <view class="step-row" wx:for="{{activity.steps}}" wx:key="index">
+            <view class="step-number">{{index + 1}}</view>
+            <view class="step-text-wrap">
+              <text class="step-bold" wx:if="{{item.title}}">{{item.title}}：</text>
+              <text class="step-bold" wx:elif="{{item.bold}}">{{item.bold}}：</text>
+              <text class="step-desc">{{item.description || item.desc || item}}</text>
+            </view>
           </view>
         </view>
-      </view>
 
-      <view class="tips-box" wx:if="{{activity.safetyReminder || activity.tips}}">
-        <text class="tips-heading">💡 陪伴互动锦囊</text>
-        <text class="tips-body">{{activity.safetyReminder || activity.tips}}</text>
-      </view>
+        <view class="tips-box" wx:if="{{activity.safetyReminder || activity.tips}}">
+          <text class="tips-heading">💡 陪伴互动锦囊</text>
+          <text class="tips-body">{{activity.safetyReminder || activity.tips}}</text>
+        </view>
+      </scroll-view>
 
+      <!-- 3. 固定底部双按钮操作栏：邀请好友同玩 + 记录这次陪玩始终可见 -->
       <view class="sheet-bottom">
-        <view class="primary-green-btn" catchtap="onFinishTap">
-          <text>结束陪伴</text>
+        <button class="activity-share-btn" open-type="share" catchtap="onShareTap">
+          <text class="activity-share-icon">🤝</text>
+          <text>邀好友同玩</text>
+        </button>
+        <view class="primary-green-btn" catchtap="onRecordTap">
+          <text>记录这次陪玩</text>
         </view>
       </view>
     </block>

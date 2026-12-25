@@ -40,17 +40,6 @@
   box-shadow: 0 16rpx 40rpx rgba(0, 0, 0, 0.12);
 }
 
-/* 只读标记：明确告诉用户历史足迹不可编辑 */
-.readonly-chip {
-  font-size: 18rpx;
-  font-weight: 600;
-  color: #718096;
-  background-color: #EDF0F4;
-  border-radius: 10rpx;
-  padding: 2rpx 10rpx;
-  margin-left: 4rpx;
-}
-
 .modal-top-banner {
   width: 100%;
   display: flex;
@@ -167,6 +156,8 @@
   margin-top: 12rpx;
   font-size: 20rpx;
   color: #A0AEC0;
+  letter-spacing: 1rpx;
+  text-align: center;
 }
 
 .camera-floating-btn {
@@ -261,8 +252,99 @@
   opacity: 0.6;
 }
 
-.close-text-btn {
-  font-size: 22rpx;
-  color: #A0AEC0;
-  padding: 6rpx;
+/* 邀请好友一起玩：可选次要按钮，弱化于「保存纪念卡」，不干扰打卡主流程 */
+.polaroid-share-btn {
+  width: 320rpx !important;
+  height: 64rpx !important;
+  line-height: 64rpx !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #F2F9F4 !important;
+  color: #3F8054 !important;
+  font-size: 23rpx !important;
+  font-weight: 500 !important;
+  border: 1rpx solid rgba(98, 173, 120, 0.4) !important;
+  border-radius: 32rpx !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.polaroid-share-btn::after {
+  border: none;
+}
+
+.polaroid-share-icon {
+  margin-right: 8rpx;
+  font-size: 26rpx;
+}
+
+/* ============ 隐私授权提示层（2026-11-18 提审整改） ============ */
+.privacy-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(20, 30, 24, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+}
+
+.privacy-card {
+  width: 600rpx;
+  background: #FFFFFF;
+  border-radius: 28rpx;
+  padding: 44rpx 40rpx 36rpx;
+  box-sizing: border-box;
+  box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.16);
+}
+
+.privacy-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #2E5A44;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.privacy-desc {
+  font-size: 26rpx;
+  color: #5A6459;
+  line-height: 1.7;
+  margin-bottom: 22rpx;
+}
+
+.privacy-link {
+  font-size: 26rpx;
+  color: #2E7D52;
+  text-decoration: underline;
+  text-align: center;
+  margin-bottom: 36rpx;
+}
+
+/* 同意按钮：使用微信官方 agreePrivacyAuthorization 能力，样式需保留 button 默认可点击区 */
+.privacy-agree-btn {
+  width: 100%;
+  height: 84rpx;
+  line-height: 84rpx;
+  padding: 0;
+  margin: 0 0 18rpx 0;
+  background: #2E5A44 !important;
+  color: #FFFFFF !important;
+  font-size: 28rpx;
+  font-weight: 500;
+  border-radius: 42rpx;
+  border: none !important;
+}
+
+.privacy-decline {
+  width: 100%;
+  height: 60rpx;
+  line-height: 60rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #9AA39A;
 }

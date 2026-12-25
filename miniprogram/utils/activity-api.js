@@ -25,6 +25,10 @@ const LIST_FIELDS = [
   'duration',
   'coverImage',
   'accentColor',
+  // 收费状态：仅用于列表角标与提示文案；真正的参与权限由服务端判定
+  'pricingType',
+  'pricingThemeId',
+  'pricingLabel',
 ];
 
 /** 仅用于补齐 API 缺失字段的详情字段，不含任何审核字段 */
@@ -64,6 +68,33 @@ function getLocalApprovedActivities() {
       return item && item.reviewStatus === 'approved' && item.isReviewed === true;
     })
     .map(mergeActivityDetail);
+}
+
+/**
+ * 首页每日推荐候选池筛选（产品规则 2026-11-20）
+ *
+ * 每日推荐位只展示同时满足以下三项的活动：
+ *   1) reviewStatus === 'approved'（已审核通过）
+ *   2) pricingType === 'free'（明确免费；NULL 待配置、vip 会员专享一律排除）
+ *   3) 没有 pricingThemeId（付费专题门槛；防止脏数据把免费活动关联到付费主题）
+ *
+ * 约定：
+ *   - 只做筛选，返回全新数组，绝不改写活动本身的收费属性（推荐不改变收费配置）；
+ *   - 只服务于首页推荐，活动宝库（vault）展示全部已审核活动，不受本函数影响；
+ *   - 本地 data/activities.js 不带 pricingType（等同未配置），因此本地兜底数据默认
+ *     不进入推荐位；服务端收费配置返回后才会填充——这是刻意的保守行为，不用收费
+ *     或待配置活动补位。
+ */
+function isHomeRecommendable(activity) {
+  if (!activity || !activity.id) return false;
+  if (activity.reviewStatus !== 'approved') return false;
+  if (activity.pricingType !== 'free') return false;
+  if (activity.pricingThemeId) return false;
+  return true;
+}
+
+function filterHomeRecommended(list) {
+  return (Array.isArray(list) ? list : []).filter(isHomeRecommendable);
 }
 
 function findLocalById(id) {
@@ -402,6 +433,8 @@ module.exports = {
   fetchActivityDetail,
   mergeActivityDetail,
   findLocalById,
+  isHomeRecommendable,
+  filterHomeRecommended,
   LIST_FIELDS,
   DETAIL_FIELDS,
 };

@@ -1,28 +1,33 @@
 /**
- * 打卡落库的统一入口（本地 + 云端）
+ * 打卡落库的统一入口（本地 + 服务端）
  *
- * 真机上的老问题：点「保存」弹「保存成功 🎉」，退出弹层又弹「云端同步失败」，
- * 两句话互相打脸。根因是「相册保存」「本地落库」「云端上传」三件事被混在
- * 一个 success 文案里，而它们本来就可能各自成功/失败。
+ * 三条链路（写本地缓存 → 上传服务端）本来就可能各自成功/失败，但用户不需要
+ * 了解这套内部结构，所以对外只保留三句话：
+ *   正在保存 → 「保存中…」/ 完整成功 → 「保存成功！」/ 失败 → 「保存失败，请重试」
  *
- * 这里的约定：
- *   - 三个状态严格分开、逐条播报，永不同时出现互相否定的提示
- *       local  : ok | fail
- *       cloud  : synced | failed | skipped（游客 / 接口未启用 / 登录不可用）
- *   - 本地成功是「已存入成长足迹」，云端失败只说「本机已保存，云端未同步」，
- *     绝不否定本地已经保存的事实
- *   - 云端请求期间用 loading 占位，避免 toast 相互覆盖
+ * 内部仍严格区分两个状态，供调用方决定是否自动关闭弹层：
+ *   local : ok | fail
+ *   cloud : synced | failed | skipped（游客 / 接口未启用 / 登录不可用）
+ *
+ * 云端写入范围由 cloud-consent 授权决定：
+ *   - 已授权云端保存：上传完整足迹（含心情/封面/展示时长等体验字段）
+ *   - 未授权：仅上传邀请核验必需字段（凭证/日期/活动/时长秒数/幂等键），
+ *     不上传完整足迹体验字段；邀请奖励链路完全不受影响
+ *
+ * 关键约束：本地写成功但服务端失败仍是失败（local=ok / cloud=failed），
+ * 调用方必须按失败处理，不得因为本地缓存写成功就当成完整保存成功。
+ * cloud=skipped 属于「本来就不该尝试」，不算失败。
  */
 const { saveFootprint } = require('./storage');
 const recordsApi = require('./records-api');
 const auth = require('./auth');
+const cloudConsent = require('./cloud-consent');
 
+/** 面向用户的全部播报文案：只描述结果，不暴露本地缓存/服务端等技术实现 */
 const MESSAGES = {
-  localFail: '本地保存失败，请重试',
-  localOnly: '已存入成长足迹',
-  syncing: '正在同步云端…',
-  synced: '已存入成长足迹并同步云端',
-  cloudFailed: '已存本机，云端未同步',
+  saving: '保存中…',
+  success: '保存成功！',
+  fail: '保存失败，请重试',
 };
 
 function toast(title, icon) {
@@ -52,39 +57,45 @@ function commitFootprint(record, options) {
 
   const localOk = saveFootprint(record);
   if (!localOk) {
-    if (!opts.silent) toast(MESSAGES.localFail);
+    if (!opts.silent) toast(MESSAGES.fail);
     return Promise.resolve(done({ local: 'fail', cloud: 'none' }));
   }
 
-  // 游客：本地记录照常可用，云端同步直接跳过，不制造失败提示
-  if (!auth.getToken()) {
-    if (!opts.silent) toast(MESSAGES.localOnly, 'success');
+  // 游客 / 登录态不可识别：本地记录照常可用（saveFootprint 会标记 guest 归属），
+  // 服务端这一步直接跳过，不制造失败提示；之后也不会被别的账号自动上传
+  const session = auth.getSession();
+  if (!session || !session.loggedIn) {
+    if (!opts.silent) toast(MESSAGES.success, 'success');
     return Promise.resolve(done({ local: 'ok', cloud: 'skipped' }));
   }
 
   if (!opts.silent) {
     try {
-      wx.showLoading({ title: MESSAGES.syncing, mask: true });
+      wx.showLoading({ title: MESSAGES.saving, mask: true });
     } catch (e) {}
   }
 
-  return recordsApi.createRecord(record).then(function (res) {
+  // 云端保存须有独立授权：未授权时仅上传邀请核验必需字段（不含心情/封面/展示时长），
+  // 既不把完整成长足迹上传服务器，也不破坏活动凭证消费与邀请进度核验。
+  const verifyOnly = cloudConsent.isCloudSaveEnabled() !== true;
+  return recordsApi.createRecord(record, { verifyOnly: verifyOnly }).then(function (res) {
     if (!opts.silent) {
       try { wx.hideLoading(); } catch (e) {}
     }
 
     if (res && res.ok) {
-      if (!opts.silent) toast(MESSAGES.synced, 'success');
+      if (!opts.silent) toast(MESSAGES.success, 'success');
       return done({ local: 'ok', cloud: 'synced' });
     }
 
     const error = (res && res.error) || {};
     if (isSkipError(error)) {
-      if (!opts.silent) toast(MESSAGES.localOnly, 'success');
+      if (!opts.silent) toast(MESSAGES.success, 'success');
       return done({ local: 'ok', cloud: 'skipped' });
     }
 
-    if (!opts.silent) toast(MESSAGES.cloudFailed);
+    // 本地写成功但服务端没写成功 = 整条记录没存完整，按失败播报
+    if (!opts.silent) toast(MESSAGES.fail);
     return done({ local: 'ok', cloud: 'failed' });
   });
 }

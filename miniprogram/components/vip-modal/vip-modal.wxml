@@ -1,0 +1,17 @@
+<!-- 弹窗模式：底部半屏弹层 -->
+<view wx:if="{{visible && !inline}}" class="vip-overlay" catchtouchmove="preventProp" bindtap="handleClose">
+  <view class="vip-sheet" catchtap="preventProp">
+    <view class="vip-header">
+      <text class="vip-title">玩伴会员</text>
+      <view class="vip-close" bindtap="handleClose">✕</view>
+    </view>
+    <view class="vip-sheet-body">
+      <include src="./vip-body.wxml" />
+    </view>
+  </view>
+</view>
+
+<!-- inline 模式：独立会员页内嵌复用同一份购买内容 -->
+<view wx:elif="{{inline}}" class="vip-inline">
+  <include src="./vip-body.wxml" />
+</view>

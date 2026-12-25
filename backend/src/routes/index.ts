@@ -20,6 +20,7 @@ import { adminInviteRoutes } from './admin/invites.js';
 import { adminOrderRoutes } from './admin/orders.js';
 import { adminRedeemRoutes } from './admin/redeems.js';
 import { adminMemberRoutes } from './admin/members.js';
+import { registerAiReportRoutes } from '../lib/ai-report.js';
 
 /**
  * 路由总装：
@@ -43,6 +44,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(publicOrderRoutes, { prefix: '/api/public' });
   // 兑换码：单次使用的会员时长码（需登录）
   await app.register(publicRedeemRoutes, { prefix: '/api/public' });
+  // AI 小报 P2：独立用户授权 + Mock Provider；生产默认关闭
+  await app.register(registerAiReportRoutes, { prefix: '/api/public' });
   await app.register(adminAuthRoutes, { prefix: '/api/admin' });
   // 管理后台只读查询接口（均要求管理员令牌）
   await app.register(adminUserRoutes, { prefix: '/api/admin' });

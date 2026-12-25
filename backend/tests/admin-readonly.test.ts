@@ -300,7 +300,8 @@ test('GET /api/admin/activities：筛选条件与排序确定性、字段不含�
     fakePrisma({
       activity: {
         findMany: async (args: unknown) => {
-          captured.findMany = args;
+          // 列表接口会调用两次 findMany（列表 + 收费配置批量读取），只捕获第一次（列表查询）
+          if (!captured.findMany) captured.findMany = args;
           return [
             {
               id: 'act-01',

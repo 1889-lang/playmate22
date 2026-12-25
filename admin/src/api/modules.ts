@@ -38,6 +38,8 @@ export interface UserRow {
 export interface BabyRow {
   id: string;
   userId: string;
+  /** 所属用户微信 openid（后端 admin/babies 返回，用于客服核对身份） */
+  userOpenId: string | null;
   nickname: string | null;
   birthday: string | null;
   createdAt: string;
@@ -58,6 +60,13 @@ export interface ActivityRow {
   auditReason: string | null;
   accentColor: string | null;
   updatedAt?: string;
+  /** 收费配置（列表与详情接口都会带回；null = 待配置） */
+  pricingType?: ActivityPricingType | null;
+  pricingThemeId?: string | null;
+  pricingThemeTitle?: string | null;
+  pricingConfigured?: boolean;
+  pricingLabel?: string;
+  pricingUpdatedAt?: string | null;
 }
 
 export interface RecordRow {
@@ -147,7 +156,7 @@ export interface InviteRow {
   rewardedAt: string | null;
   inviterRewarded: boolean;
   inviterSkipReason: string | null;
-  /** 被邀请人是否已拿到自己的 7 天（与邀请人额度无关） */
+  /** 被邀请人是否已拿到自己的 3 天（与邀请人额度无关） */
   inviteeRewarded: boolean;
   createdAt: string;
   rewardState: 'none' | 'pending' | 'success' | 'skipped' | 'failed';
@@ -381,6 +390,48 @@ export interface ActivityUpdatePayload {
 export function updateActivity(id: string, payload: ActivityUpdatePayload): Promise<ActivityDetail> {
   return request<ActivityDetail>(`/admin/activities/${encodeURIComponent(id)}`, {
     method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+// ---------- 活动开放与收费设置（与安全审核状态相互独立） ----------
+
+export type ActivityPricingType = 'free' | 'vip' | 'theme';
+
+/** 收费配置回显：pricingType 为 null 表示历史数据待配置（非会员不可参与） */
+export interface ActivityPricing {
+  id: string;
+  pricingType: ActivityPricingType | null;
+  pricingThemeId: string | null;
+  pricingThemeTitle?: string | null;
+  pricingConfigured: boolean;
+  pricingLabel: string;
+  pricingUpdatedAt?: string | null;
+  changed?: boolean;
+}
+
+/** 收费配置可选主题（仅已发布） */
+export interface PricingThemeOption {
+  id: string;
+  title: string;
+  isPaid: boolean;
+  price: string | null;
+}
+
+export function listPricingThemes(): Promise<{ items: PricingThemeOption[] }> {
+  return request<{ items: PricingThemeOption[] }>('/admin/pricing-themes');
+}
+
+/**
+ * PUT /admin/activities/:id/pricing
+ * 已上线（approved）活动修改收费方式时，后端要求 confirm=true（前端先弹二次确认）
+ */
+export function updateActivityPricing(
+  id: string,
+  payload: { pricingType: ActivityPricingType; themeId?: string | null; confirm?: boolean },
+): Promise<ActivityPricing> {
+  return request<ActivityPricing>(`/admin/activities/${encodeURIComponent(id)}/pricing`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   });
 }

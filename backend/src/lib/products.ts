@@ -51,16 +51,16 @@ export interface VipProduct {
  *   true  = 微信后台发布道具后，只改这一行即可恢复销售
  * 商品 ID、价格、会员天数、会员页展示逻辑均不受影响。
  */
-const FORMAL_GOODS_ON_SALE = false;
+const FORMAL_GOODS_ON_SALE = true;
 
 /** 正式商品的实际上架状态：由 FORMAL_GOODS_ON_SALE 推导，不单独硬编码 */
 const formalStatus: VipProductStatus = FORMAL_GOODS_ON_SALE ? 'on' : 'off';
 
 /** 第一期会员商品（顺序即小程序展示顺序：周 → 月 → 年） */
 export const VIP_PRODUCTS: readonly VipProduct[] = [
-  { productId: 'vip_week', name: '会员周卡', priceFen: 990, days: 7, status: formalStatus, audience: 'public', note: '会员7天' },
-  { productId: 'vip_month', name: '会员月卡', priceFen: 2590, days: 30, status: formalStatus, audience: 'public', note: '会员30天' },
-  { productId: 'vip_year', name: '会员年卡', priceFen: 12800, days: 365, status: formalStatus, audience: 'public', note: '会员365天' },
+  { productId: 'vip_week', name: '会员周卡', priceFen: 390, days: 7, status: formalStatus, audience: 'public', note: '会员7天' },
+  { productId: 'vip_month', name: '会员月卡', priceFen: 990, days: 30, status: formalStatus, audience: 'public', note: '会员30天' },
+  { productId: 'vip_year', name: '会员年卡', priceFen: 4990, days: 365, status: formalStatus, audience: 'public', note: '会员365天' },
   /**
    * 内部体验商品：现网真实支付联调用，1 元 / 1 天。
    * 不出现在公开商品列表，只有 WECHAT_VPAY_TEST_USER_IDS 中的账号可见、可下单；
@@ -129,7 +129,7 @@ export function listOnSaleProducts(): ProductView[] {
 }
 
 /**
- * 分 → 元文本：990 → '9.9'，2590 → '25.9'，12800 → '128'
+ * 分 → 元文本：390 → '3.9'，990 → '9.9'，4990 → '49.9'
  * 只做展示，绝不用于计算（计算一律用分）。
  */
 export function formatPriceFen(fen: number): string {

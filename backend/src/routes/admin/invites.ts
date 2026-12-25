@@ -134,7 +134,7 @@ export async function adminInviteRoutes(app: FastifyInstance): Promise<void> {
               where: { id: row.inviteeId as string },
               select: { id: true, createdAt: true, status: true },
             }),
-            // 被邀请人是否已拿到自己的 7 天（与邀请人额度无关）
+            // 被邀请人是否已拿到自己的 3 天（与邀请人额度无关）
             prisma.vipGrantLog.count({
               where: {
                 userId: row.inviteeId as string,
@@ -168,7 +168,7 @@ export async function adminInviteRoutes(app: FastifyInstance): Promise<void> {
 
   /**
    * 奖励发放流水：每次发放一条，含来源、角色、天数、发放前后到期时间。
-   * 用于核对「双方各得 7 天」是否都到位，以及排查重复发放（同一记录同一用户只会有 1 条）。
+   * 用于核对「双方各得 3 天」是否都到位，以及排查重复发放（同一记录同一用户只会有 1 条）。
    */
   app.get<{ Querystring: RewardsQuery }>(
     '/invites/rewards',

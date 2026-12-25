@@ -24,6 +24,18 @@
         <el-option label="已通过（approved）" value="approved" />
         <el-option label="待安全复核（pending_safety_audit）" value="pending_safety_audit" />
       </el-select>
+      <el-select
+        v-model="query.pricingType"
+        placeholder="开放与收费"
+        clearable
+        style="width: 160px"
+        @change="search"
+      >
+        <el-option label="免费开放" value="free" />
+        <el-option label="会员专享" value="vip" />
+        <el-option label="付费主题" value="theme" />
+        <el-option label="待配置" value="unconfigured" />
+      </el-select>
       <el-button type="primary" @click="search">查询</el-button>
       <el-button @click="reset">重置</el-button>
     </div>
@@ -36,6 +48,19 @@
       <el-table-column prop="ageRange" label="月龄" width="110" />
       <el-table-column prop="category" label="分类" width="110" />
       <el-table-column prop="duration" label="时长" width="110" />
+      <el-table-column label="开放与收费" width="170">
+        <template #default="{ row }">
+          <el-tag
+            :type="row.pricingType === 'free' ? 'success' : row.pricingType === 'vip' ? 'warning' : row.pricingType === 'theme' ? 'danger' : 'info'"
+            size="small"
+          >
+            {{ row.pricingLabel }}
+          </el-tag>
+          <div v-if="row.pricingType === 'theme' && row.pricingThemeTitle" class="pricing-theme">
+            {{ row.pricingThemeTitle }}
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="审核状态" width="170">
         <template #default="{ row }">
           <el-tag :type="row.reviewStatus === 'approved' ? 'success' : 'warning'" size="small">
@@ -43,10 +68,11 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">查看</el-button>
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="primary" @click="openPricing(row)">收费设置</el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -87,6 +113,13 @@
             {{ detail.reviewStatus === 'approved' ? '已通过' : '待安全复核' }}
           </el-descriptions-item>
           <el-descriptions-item label="审核说明">{{ detail.auditReason || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="开放与收费">
+            {{ detail.pricingLabel || '待配置' }}
+            <span v-if="detail.pricingType === 'theme' && detail.pricingThemeTitle">
+              （主题：{{ detail.pricingThemeTitle }}）
+            </span>
+            <span v-if="detail.pricingUpdatedAt">｜修改于 {{ detail.pricingUpdatedAt }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="发展领域">{{ detail.developmentalDomain || '—' }}</el-descriptions-item>
           <el-descriptions-item label="内容来源">{{ detail.source || '—' }}</el-descriptions-item>
         </el-descriptions>
@@ -171,26 +204,85 @@
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="pricingVisible" title="开放与收费设置" width="560px" :close-on-click-modal="false">
+      <el-form v-if="pricingTarget" :model="pricingForm" label-width="96px">
+        <el-form-item label="活动">
+          <span>{{ pricingTarget.id }} · {{ pricingTarget.title }}</span>
+        </el-form-item>
+        <el-form-item label="审核状态">
+          <el-tag :type="pricingTarget.reviewStatus === 'approved' ? 'success' : 'warning'" size="small">
+            {{ pricingTarget.reviewStatus === 'approved' ? '已上线' : '待安全复核' }}
+          </el-tag>
+        </el-form-item>
+        <el-form-item label="收费类型">
+          <el-radio-group v-model="pricingForm.pricingType">
+            <el-radio value="free">免费开放</el-radio>
+            <el-radio value="vip">会员专享</el-radio>
+            <el-radio value="theme">付费主题</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="pricingForm.pricingType === 'theme'" label="绑定主题">
+          <el-select v-model="pricingForm.themeId" placeholder="选择已发布主题" style="width: 100%">
+            <el-option
+              v-for="theme in pricingThemes"
+              :key="theme.id"
+              :label="theme.isPaid ? `${theme.title}（付费主题）` : theme.title"
+              :value="theme.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="免费开放：所有用户可参与；会员专享：需开通会员；付费主题：需单独购买该主题（会员不自动包含）"
+        />
+        <el-alert
+          v-if="pricingTarget.reviewStatus === 'approved'"
+          class="pricing-confirm-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="该活动已上线：保存前会弹窗二次确认，修改记录会写入审计日志"
+        />
+        <el-alert
+          v-if="pricingError"
+          type="error"
+          :closable="false"
+          show-icon
+          :title="`保存失败：${pricingError}`"
+        />
+      </el-form>
+      <template #footer>
+        <el-button :disabled="pricingSaving" @click="pricingVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="pricingSaving" @click="savePricing">保存收费设置</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import ApiStateAlert from '@/components/ApiStateAlert.vue';
 import {
   fetchActivityDetail,
   listActivities,
+  listPricingThemes,
   updateActivity,
+  updateActivityPricing,
   type ActivityDetail,
+  type ActivityPricingType,
   type ActivityRow,
   type ActivityUpdatePayload,
+  type PricingThemeOption,
 } from '@/api/modules';
 import { ApiError } from '@/api/http';
 import { usePagedList } from '@/composables/usePagedList';
 
 const { rows, total, page, pageSize, state, message, query, load, search, reset, changePage } =
-  usePagedList(listActivities, { keyword: '', reviewStatus: '' });
+  usePagedList(listActivities, { keyword: '', reviewStatus: '', pricingType: '' });
 
 const detailVisible = ref(false);
 const detailLoading = ref(false);
@@ -276,6 +368,84 @@ async function save(): Promise<void> {
   }
 }
 
+/* ---------- 开放与收费设置 ---------- */
+
+const pricingVisible = ref(false);
+const pricingSaving = ref(false);
+const pricingError = ref('');
+const pricingTarget = ref<ActivityRow | null>(null);
+const pricingThemes = ref<PricingThemeOption[]>([]);
+const pricingForm = reactive({
+  pricingType: 'free' as ActivityPricingType | 'free' | 'vip' | 'theme',
+  themeId: '',
+});
+
+function openPricing(row: ActivityRow): void {
+  pricingTarget.value = row;
+  pricingError.value = '';
+  pricingForm.pricingType = (row.pricingType ?? 'free') as ActivityPricingType;
+  pricingForm.themeId = row.pricingThemeId ?? '';
+  pricingVisible.value = true;
+  if (pricingThemes.value.length === 0) {
+    void listPricingThemes()
+      .then((res) => {
+        pricingThemes.value = res.items ?? [];
+      })
+      .catch(() => {
+        pricingError.value = '主题列表加载失败，请关闭后重试';
+      });
+  }
+}
+
+async function savePricing(): Promise<void> {
+  const target = pricingTarget.value;
+  if (!target || pricingSaving.value) return;
+
+  const nextType = pricingForm.pricingType as ActivityPricingType;
+  if (nextType === 'theme' && !pricingForm.themeId) {
+    pricingError.value = '选择「付费主题」时必须绑定一个主题';
+    return;
+  }
+
+  const changed =
+    (target.pricingType ?? null) !== nextType ||
+    (nextType === 'theme' ? (target.pricingThemeId ?? null) !== pricingForm.themeId : false);
+  const needsConfirm = changed && target.reviewStatus === 'approved';
+
+  pricingError.value = '';
+  if (needsConfirm) {
+    try {
+      await ElMessageBox.confirm(
+        `该活动已上线。确认将「开放与收费」从「${target.pricingLabel || '待配置'}」改为「${nextType === 'free' ? '免费开放' : nextType === 'vip' ? '会员专享' : '付费主题'}」吗？`,
+        '修改已上线活动收费方式',
+        { confirmButtonText: '确认修改', cancelButtonText: '取消', type: 'warning' },
+      );
+    } catch {
+      return; // 用户取消
+    }
+  }
+
+  pricingSaving.value = true;
+  try {
+    await updateActivityPricing(target.id, {
+      pricingType: nextType,
+      themeId: nextType === 'theme' ? pricingForm.themeId : null,
+      confirm: needsConfirm,
+    });
+    pricingVisible.value = false;
+    ElMessage.success('收费设置已保存');
+    await load();
+    if (detail.value?.id === target.id) {
+      const refreshed = await fetchActivityDetail(target.id);
+      detail.value = refreshed;
+    }
+  } catch (error) {
+    pricingError.value = error instanceof ApiError ? error.message : '请求失败，请稍后重试';
+  } finally {
+    pricingSaving.value = false;
+  }
+}
+
 onMounted(() => {
   void load();
 });
@@ -321,6 +491,16 @@ onMounted(() => {
 
 .step-list li {
   margin-bottom: 6px;
+}
+
+.pricing-theme {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.pricing-confirm-alert {
+  margin-top: 10px;
 }
 
 .tag-list {
